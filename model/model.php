@@ -3,7 +3,7 @@
 function get_bdd()
 {
     $serveur = "localhost";
-    $base = "lab_project_grp04";
+    $base = "Lab_Project_GRP04";
     $user = "root";
     $password = "";
 
@@ -30,7 +30,7 @@ function check_login($nom, $prenom)
 function get_all_projects()
 {
     $bdd = get_bdd();
-    $projets = $bdd->query('SELECT * FROM PROJET')->fetchAll(PDO::FETCH_ASSOC);
+    $projets = $bdd->query('SELECT * FROM projet')->fetchAll(PDO::FETCH_ASSOC);
 
     $projectsData = [];
     foreach ($projets as $p) {

@@ -5,7 +5,7 @@
 function get_bdd()
 {
     $serveur = "localhost";
-    $base = "lab_project_grp04";
+    $base = "Lab_Project_GRP04";
     $user = "root";
     $password = "";
 

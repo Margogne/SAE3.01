@@ -127,7 +127,7 @@ function get_all_resources(): array
 {
     $bdd = get_bdd();
     $sql = 'SELECT id_ress, nom_ress, desc_ress
-            FROM RESSOURCE
+            FROM ressource
             ORDER BY nom_ress ASC, id_ress ASC';
     $rows = $bdd->query($sql)->fetchAll(PDO::FETCH_ASSOC);
 
@@ -281,9 +281,9 @@ function get_resource_reservations_for_week(int $ressourceId, string $weekStartD
                    r.id_ress,
                    s.statut_sess,
                    e.titre_exp
-            FROM RESERVATION r
+            FROM reservation r
             INNER JOIN SESSION s ON r.id_sess = s.id_sess
-            LEFT JOIN EXPERIMENTATION e ON s.id_exp = e.id_exp
+            LEFT JOIN experimentation e ON s.id_exp = e.id_exp
             WHERE r.id_ress = :ress_id
               AND r.datedeb_res < :end_dt
               AND r.datefin_res > :start_dt
