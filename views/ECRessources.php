@@ -1,5 +1,6 @@
 <?php
-include("../model/ECRessourceModel.php");
+//include("../model/ECRessourceModel.php");
+include_once "../controller/ECController.php";
 ?>
 <!doctype html>
 <html lang="fr">
@@ -51,12 +52,12 @@ include("../model/ECRessourceModel.php");
                 <p class="text-66"><span class="text-rgb-29-40-79">Équipements &amp; Matériel</span></p>
               </div>
               <div class="button-67">
-                <p class="text-68"><span class="text-white">Ouvrir planning global</span></p>
+                <a href="Planning.php"><p class="text-68"><span class="text-white">Ouvrir planning global</span></p></a>
               </div>
             </div>
 
             <div class="list-69">
-              <?php foreach (get_equipements_materiels() as $materiel) { ?>
+              <?php foreach (get_materiels() as $materiel) { ?>
                 <div class="item-70">
                   <div class="container-71">
                     <div class="background-72">
@@ -78,9 +79,9 @@ include("../model/ECRessourceModel.php");
                     <div class="background-78">
                       <p class="text-79"><span class="text-rgb-180-83-9">Affecté (Projet VR-H1)</span></p>
                     </div>
-                    <div class="button-80">
+                    <!--<div class="button-80">
                       <p class="text-81"><span class="text-white">Gérer</span></p>
-                    </div>
+                    </div>-->
                   </div>
                 </div>
               <?php } ?>
@@ -98,7 +99,7 @@ include("../model/ECRessourceModel.php");
                 <p class="text-114"><span class="text-rgb-29-40-79">Salles d'Expérimentation &amp; Plannings</span></p>
               </div>
               <div class="button-115">
-                <p class="text-116"><span class="text-white">Ouvrir Planning Global</span></p>
+                <a href="Planning.php"><p class="text-68"><span class="text-white">Ouvrir planning global</span></p></a>
               </div>
             </div>
 
@@ -128,9 +129,9 @@ include("../model/ECRessourceModel.php");
                     <div class="background-128">
                       <p class="text-129"><span class="text-rgb-180-83-9">3 Créneaux réservés</span></p>
                     </div>
-                    <div class="button-130">
+                    <!--<div class="button-130">
                       <p class="text-131"><span class="text-white">Calendrier</span></p>
-                    </div>
+                    </div>-->
                   </div>
                 </div>
               <?php } ?>

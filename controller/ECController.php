@@ -1,5 +1,5 @@
 <?php
-include("../model/ECModel.php") ;
+include_once("../model/ECModel.php") ;
 session_start();
 
 if(isset($_POST["titre_exp"]) && isset( $_POST["desc_exp"]) && isset($_POST["id_proj"])){
