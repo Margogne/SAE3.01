@@ -97,9 +97,9 @@ require_once("../controller/ECController.php");
             <section class="description card">
               <div class="card-heading">
                 <h2><span class="fa" aria-hidden="true"></span> Description &amp; Objectifs Scientifiques</h2>
-                <button class="secondary-button">
+                <a href="ECListeRapport.php?id_exp=<?= $_GET['id_exp']?>" ><button class="secondary-button">
                   Voir les rapports d’activités
-                </button>
+                </button></a>
               </div>
               <p><?= htmlspecialchars(get_experimentation($_GET['id_exp'])['desc_exp']) ?></p>
               <!--<p>
