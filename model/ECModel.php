@@ -148,6 +148,23 @@ function get_prochaine_echeance_exp_from_util($id): string
     return $date->format('d/m/Y');
 }
 
+/* #Session */
+/* #Session */
+function get_sessions_from_exp($id): array
+{
+    $bdd = get_bdd();
+    $sql = "SELECT id_sess, datedeb_sess, datefin_sess, statut_sess
+            FROM session
+            WHERE id_exp = :id_exp
+            ORDER BY datedeb_sess DESC";
+
+    $stmt = $bdd->prepare($sql);
+    $stmt->execute([
+        ':id_exp' => (int) $id
+    ]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
 /* #Ressource */
 function get_materiels(){
     $bdd = get_bdd();
@@ -343,9 +360,9 @@ function insert_proj()
 function insert_incident()
 {
     
-    $titreIncid = trim((string) ($post['titre_incid'] ?? ''));
-    $descIncid  = trim((string) ($post['desc_incid'] ?? ''));
-    $idSess     = ($post['id_sess'] ?? 0);
+    $titreIncid = trim((string) ($_POST['titre_incid'] ?? ''));
+    $descIncid  = trim((string) ($_POST['desc_incid'] ?? ''));
+    $idSess     = ($_POST['id_sess'] ?? 0);
 
     if ($titreIncid === '' || $idSess <= 0) {
         return false;

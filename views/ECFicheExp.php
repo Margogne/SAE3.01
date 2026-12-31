@@ -136,13 +136,32 @@ require_once("../controller/ECController.php");
                   <p>Il faudrait une répération dans les 2 jours afin de ne pas prendre de retard sur les expérimentations</p>
                 </article>-->
               <?php } ?>
-              <form method="POST">
-                <label class="field"><input name="titre_incid" required type="text"
-                    placeholder="Titre de l'incident" /></label>
-                <label class="field"><input name="desc_incid" required type="text"
-                    placeholder="Détails de l'incident" /></label>
-                <button class="add" type="submit">Ajouter</button>
-              </form>
+              <?php $sessionsExp = get_sessions_from_exp((int) ($_GET['id_exp'] ?? 0)); ?>
+              <?php if (empty($sessionsExp)) { ?>
+                <p>Aucune session n'est associée à cette expérimentation : impossible d'ajouter un incident pour le moment.</p>
+              <?php } else { ?>
+                <form method="POST" action="ECFicheExp.php?id_exp=<?= (int) ($_GET['id_exp'] ?? 0) ?>">
+                  <label class="field">
+                    <select name="id_sess" required>
+                      <option value="">-- Choisir une session --</option>
+                      <?php foreach ($sessionsExp as $sess) {
+                        $dateSess = !empty($sess['datedeb_sess'])
+                          ? (new DateTimeImmutable($sess['datedeb_sess']))->format('d/m/Y H:i')
+                          : 'Date non définie';
+                        $statutSess = trim((string) ($sess['statut_sess'] ?? ''));
+                        $labelSess = 'Session #' . (int) $sess['id_sess'] . ' — ' . $dateSess . ($statutSess !== '' ? ' (' . $statutSess . ')' : '');
+                      ?>
+                        <option value="<?= (int) $sess['id_sess'] ?>" <?= count($sessionsExp) === 1 ? 'selected' : '' ?>><?= htmlspecialchars($labelSess, ENT_QUOTES, 'UTF-8') ?></option>
+                      <?php } ?>
+                    </select>
+                  </label>
+                  <label class="field"><input name="titre_incid" required maxlength="50" type="text"
+                      placeholder="Titre de l'incident" /></label>
+                  <label class="field"><input name="desc_incid" required maxlength="400" type="text"
+                      placeholder="Détails de l'incident" /></label>
+                  <button class="add" type="submit">Ajouter</button>
+                </form>
+              <?php } ?>
 
             </section>
           </div>
