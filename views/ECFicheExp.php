@@ -1,6 +1,8 @@
 <?php
 
-include("../controller/ECController.php");
+require_once("../controller/ECController.php");
+
+
 
 ?>
 <!doctype html>
@@ -12,7 +14,7 @@ include("../controller/ECController.php");
   <title><?= get_experimentation($_GET['id_exp'])['titre_exp'] ?> - Le Mans Université</title>
   <link rel="stylesheet" href="../style/ECFicheExp.css" />
   <link rel="stylesheet" href="../style/ECheader.css" />
-
+  <link rel="stylesheet" href="../style/Doc.css" />
 </head>
 
 <body>
@@ -145,28 +147,51 @@ include("../controller/ECController.php");
             </section>
           </div>
 
-          <aside class="documents card">
+          <aside class="documents card" id="doc-section">
             <div class="card-heading documents-heading">
               <h2><span class="fa" aria-hidden="true"></span> Documents &amp; Livrables du Projet</h2>
-              <button class="primary terracotta add-button">
-                <img src="../assets/img/Plus.svg" alt="" /> Ajouter
-              </button>
+              <a class="primary terracotta add-button doc-manage-btn" href="#doc-modal">
+                <img src="../assets/img/Gear.svg" alt="" class="doc-gear-icon" /> Gérer
+              </a>
             </div>
             <!--<div class="visibility">
                 <span><span class="fa" aria-hidden="true"></span> Visibilité actuelle des livrables :</span>
                 <button>Publique</button>
               </div>-->
             <div class="file-list">
-              <?php foreach (get_documents_from_exp($_GET['id_exp']) as $doc) { ?>
-                <div class="file-row">
-                  <span class="fa fa-regular" aria-hidden="true"></span>
-                  <div class="file-copy">
-                    <strong><?= htmlspecialchars($doc['nom_doc']) ?></strong>
-                    <small><?= htmlspecialchars($doc['type_doc']) ?></small>
+              <?php if (empty($documentsExp)) { ?>
+                <div class="doc-sidebar-empty">Aucun document associé à cette expérimentation pour le moment.</div>
+              <?php } else { ?>
+                <?php foreach ($documentsExp as $doc) {
+                  $docExt    = doc_get_extension($doc);
+                  $docMeta   = doc_get_extension_meta($docExt);
+                  $docExists = doc_file_exists($doc);
+                  $docSize   = doc_get_size_label($doc);
+                ?>
+                  <div class="file-row">
+                    <span class="doc-ext-badge" style="background: <?= htmlspecialchars($docMeta['bg'], ENT_QUOTES, 'UTF-8') ?>; color: <?= htmlspecialchars($docMeta['color'], ENT_QUOTES, 'UTF-8') ?>;">
+                      <?= htmlspecialchars($docMeta['label'], ENT_QUOTES, 'UTF-8') ?>
+                    </span>
+                    <a class="file-copy doc-row-main" href="#doc-detail-<?= (int) $doc['id_doc'] ?>">
+                      <strong><?= htmlspecialchars((string) ($doc['nom_doc'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong>
+                      <small><?= htmlspecialchars((string) ($doc['type_doc'] ?? ''), ENT_QUOTES, 'UTF-8') ?> • <?= htmlspecialchars($docSize, ENT_QUOTES, 'UTF-8') ?></small>
+                    </a>
+                    <?php if ($docExists) { ?>
+                      <a class="doc-row-dl" href="ECFicheExp.php?id_exp=<?= $docIdExp ?>&amp;download_doc=<?= (int) $doc['id_doc'] ?>">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="7 10 12 15 17 10" />
+                          <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                        Télécharger
+                      </a>
+                    <?php } else { ?>
+                      <button type="button" class="doc-row-dl doc-row-dl--missing" disabled title="Aucun fichier physique déposé sur le serveur">
+                        Indisponible
+                      </button>
+                    <?php } ?>
                   </div>
-                  <button><span class="fa" aria-hidden="true"></span> Télécharger</button>
-                </div>
-
+                <?php } ?>
               <?php } ?>
               <!--<div class="file-row">
                   <span class="fa fa-regular" aria-hidden="true"></span>
@@ -202,6 +227,250 @@ include("../controller/ECController.php");
       </footer>
     </div>
   </div>
+
+  <!-- Pop-up principal : Gestion des documents (2 onglets purs CSS) -->
+  <section class="doc-modal" id="doc-modal" role="dialog" aria-modal="true" aria-labelledby="doc-modal-title">
+    <a class="doc-modal-backdrop" href="ECFicheExp.php?id_exp=<?= $docIdExp ?>#doc-section" aria-label="Fermer"></a>
+    <div class="doc-modal-card">
+      <div class="doc-modal-header">
+        <div>
+          <p class="doc-eyebrow">Documents &amp; livrables</p>
+          <h2 id="doc-modal-title">Gérer les documents</h2>
+        </div>
+        <a class="doc-modal-close" href="ECFicheExp.php?id_exp=<?= $docIdExp ?>#doc-section" aria-label="Fermer">×</a>
+      </div>
+
+      <input class="doc-tab-radio" type="radio" name="doc_modal_tab" id="doc-tab-list" <?= $docOpenAddTab ? '' : 'checked' ?> />
+      <input class="doc-tab-radio" type="radio" name="doc_modal_tab" id="doc-tab-add" <?= $docOpenAddTab ? 'checked' : '' ?> />
+
+      <nav class="doc-tabs-bar" aria-label="Onglets de gestion des documents">
+        <label class="doc-tab-label" for="doc-tab-list">
+          Liste des documents
+          <span class="doc-tab-count"><?= count($documentsExp) ?></span>
+        </label>
+        <label class="doc-tab-label" for="doc-tab-add">+ Ajouter un document</label>
+      </nav>
+
+      <div class="doc-modal-body">
+        <?php if ($docFeedback !== null) { ?>
+          <div class="doc-alert doc-alert--<?= htmlspecialchars($docFeedback['type'], ENT_QUOTES, 'UTF-8') ?>" role="alert">
+            <span><?= htmlspecialchars($docFeedback['text'], ENT_QUOTES, 'UTF-8') ?></span>
+            <a class="doc-alert-close" href="ECFicheExp.php?id_exp=<?= $docIdExp ?>#doc-modal" aria-label="Fermer le message">×</a>
+          </div>
+        <?php } ?>
+
+        <!-- Onglet 1 : Liste des documents -->
+        <div class="doc-panel doc-panel-list">
+          <?php if (empty($documentsExp)) { ?>
+            <div class="doc-empty-state">
+              <p>Aucun document n’est encore enregistré pour cette expérimentation.</p>
+              <label class="doc-btn-primary" for="doc-tab-add">Ajouter un premier document</label>
+            </div>
+          <?php } else { ?>
+            <div class="doc-list">
+              <?php foreach ($documentsExp as $doc) {
+                $docExt  = doc_get_extension($doc);
+                $docMeta = doc_get_extension_meta($docExt);
+                $docSize = doc_get_size_label($doc);
+                $docDesc = trim((string) ($doc['desc_doc'] ?? ''));
+              ?>
+                <a class="doc-list-item" href="#doc-detail-<?= (int) $doc['id_doc'] ?>">
+                  <span class="doc-ext-badge" style="background: <?= htmlspecialchars($docMeta['bg'], ENT_QUOTES, 'UTF-8') ?>; color: <?= htmlspecialchars($docMeta['color'], ENT_QUOTES, 'UTF-8') ?>;">
+                    <?= htmlspecialchars($docMeta['label'], ENT_QUOTES, 'UTF-8') ?>
+                  </span>
+                  <span class="doc-list-copy">
+                    <strong><?= htmlspecialchars((string) ($doc['nom_doc'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong>
+                    <small><?= htmlspecialchars((string) ($doc['type_doc'] ?? ''), ENT_QUOTES, 'UTF-8') ?> • <?= htmlspecialchars($docSize, ENT_QUOTES, 'UTF-8') ?></small>
+                    <?php if ($docDesc !== '') { ?>
+                      <span class="doc-list-desc"><?= htmlspecialchars($docDesc, ENT_QUOTES, 'UTF-8') ?></span>
+                    <?php } ?>
+                  </span>
+                  <span class="doc-list-arrow">Voir détails →</span>
+                </a>
+              <?php } ?>
+            </div>
+          <?php } ?>
+        </div>
+
+        <!-- Onglet 2 : Ajouter un document -->
+        <div class="doc-panel doc-panel-add">
+          <form class="doc-upload-form" method="POST" action="ECFicheExp.php?id_exp=<?= $docIdExp ?>" enctype="multipart/form-data">
+            <input type="hidden" name="doc_action" value="upload" />
+
+            <div class="doc-dropzone-wrap">
+              <div class="doc-dropzone">
+                <div class="doc-dropzone-content">
+                  <span class="doc-dropzone-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                  </span>
+                  <strong>Glissez-déposez un fichier ici</strong>
+                  <span>ou cliquez dans cette zone pour ouvrir l’explorateur de fichiers</span>
+                </div>
+                <input
+                  class="doc-dropzone-input"
+                  type="file"
+                  name="fichier_doc"
+                  id="doc-file-input"
+                  required
+                  accept="<?= htmlspecialchars(doc_get_accept_attr(), ENT_QUOTES, 'UTF-8') ?>"
+                />
+              </div>
+              <small class="doc-form-hint">Formats acceptés : PDF, Word, Excel, CSV, TXT, ODT, PPT, images, ZIP, JSON, XML, MD • Taille max. : 20 Mo.</small>
+            </div>
+
+            <div class="doc-form-row">
+              <label class="doc-form-field">
+                <span>Nom du document</span>
+                <input type="text" name="nom_doc" maxlength="150" placeholder="Ex. : Protocole ergonomique v3" />
+                <small class="doc-form-hint">Optionnel — reprend le nom du fichier si vide.</small>
+              </label>
+
+              <label class="doc-form-field">
+                <span>Type de document</span>
+                <select name="type_doc">
+                  <?php foreach (doc_get_allowed_types() as $typeOpt) { ?>
+                    <option value="<?= htmlspecialchars($typeOpt, ENT_QUOTES, 'UTF-8') ?>">
+                      <?= htmlspecialchars(ucfirst($typeOpt), ENT_QUOTES, 'UTF-8') ?>
+                    </option>
+                  <?php } ?>
+                </select>
+              </label>
+            </div>
+
+            <label class="doc-form-field">
+              <span>Description</span>
+              <textarea name="desc_doc" maxlength="500" rows="3" placeholder="Décrivez brièvement le contenu ou l’usage de ce document…"></textarea>
+            </label>
+
+            <div class="doc-form-actions">
+              <label class="doc-btn-secondary" for="doc-tab-list">Annuler</label>
+              <button class="doc-btn-primary" type="submit">Ajouter le document</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sous-modales : Détails de chaque document + confirmation de suppression -->
+  <?php foreach ($documentsExp as $doc) {
+    $docId     = (int) $doc['id_doc'];
+    $docName   = (string) ($doc['nom_doc'] ?? '');
+    $docExists = doc_file_exists($doc);
+    $docSize   = doc_get_size_label($doc);
+    $docDesc   = trim((string) ($doc['desc_doc'] ?? ''));
+  ?>
+    <section class="doc-modal doc-detail-modal" id="doc-detail-<?= $docId ?>" role="dialog" aria-modal="true" aria-labelledby="doc-detail-title-<?= $docId ?>">
+      <a class="doc-modal-backdrop" href="#doc-modal" aria-label="Retour à la liste"></a>
+      <article class="doc-modal-card doc-detail-card">
+        <div class="doc-modal-header">
+          <div>
+            <p class="doc-eyebrow">Détails du document</p>
+            <h2 id="doc-detail-title-<?= $docId ?>"><?= htmlspecialchars($docName, ENT_QUOTES, 'UTF-8') ?></h2>
+          </div>
+          <a class="doc-modal-close" href="#doc-modal" aria-label="Retour à la liste">×</a>
+        </div>
+
+        <div class="doc-modal-body">
+          <dl class="doc-detail-list">
+            <div>
+              <dt>Nom</dt>
+              <dd><?= htmlspecialchars($docName, ENT_QUOTES, 'UTF-8') ?></dd>
+            </div>
+            <div>
+              <dt>Type</dt>
+              <dd><?= htmlspecialchars((string) ($doc['type_doc'] ?? ''), ENT_QUOTES, 'UTF-8') ?></dd>
+            </div>
+            <div>
+              <dt>Poids</dt>
+              <dd><?= htmlspecialchars($docSize, ENT_QUOTES, 'UTF-8') ?></dd>
+            </div>
+            <div>
+              <dt>Description</dt>
+              <dd>
+                <?php if ($docDesc !== '') { ?>
+                  <?= nl2br(htmlspecialchars($docDesc, ENT_QUOTES, 'UTF-8')) ?>
+                <?php } else { ?>
+                  <span class="doc-detail-muted">Aucune description renseignée.</span>
+                <?php } ?>
+              </dd>
+            </div>
+          </dl>
+
+          <?php if (!$docExists) { ?>
+            <p class="doc-missing-note">Ce document apparaît en base de données mais aucun fichier physique n’est encore présent sur le serveur.</p>
+          <?php } ?>
+
+          <div class="doc-form-actions doc-detail-actions">
+            <a class="doc-btn-danger" href="#doc-confirm-delete-<?= $docId ?>">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                <path d="M10 11v6" />
+                <path d="M14 11v6" />
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+              </svg>
+              Supprimer
+            </a>
+
+            <div class="doc-detail-actions-right">
+              <a class="doc-btn-secondary" href="#doc-modal">← Retour à la liste</a>
+              <?php if ($docExists) { ?>
+                <a class="doc-btn-primary" href="ECFicheExp.php?id_exp=<?= $docIdExp ?>&amp;download_doc=<?= $docId ?>">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  Télécharger
+                </a>
+              <?php } else { ?>
+                <button type="button" class="doc-btn-primary doc-btn-primary--disabled" disabled>Télécharger</button>
+              <?php } ?>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="doc-modal doc-confirm-modal" id="doc-confirm-delete-<?= $docId ?>" role="dialog" aria-modal="true" aria-labelledby="doc-confirm-title-<?= $docId ?>">
+      <a class="doc-modal-backdrop" href="#doc-detail-<?= $docId ?>" aria-label="Annuler la suppression"></a>
+      <article class="doc-modal-card doc-confirm-card">
+        <div class="doc-modal-header">
+          <div>
+            <p class="doc-eyebrow">Suppression</p>
+            <h2 id="doc-confirm-title-<?= $docId ?>">Confirmer la suppression</h2>
+          </div>
+          <a class="doc-modal-close" href="#doc-detail-<?= $docId ?>" aria-label="Annuler">×</a>
+        </div>
+
+        <div class="doc-modal-body">
+          <p class="doc-confirm-copy">
+            Êtes-vous sûr de vouloir supprimer définitivement <strong><?= htmlspecialchars($docName, ENT_QUOTES, 'UTF-8') ?></strong> ?
+            <?php if ($docExists) { ?>
+              Le fichier enregistré sur le serveur sera également effacé.
+            <?php } ?>
+            Cette action est irréversible.
+          </p>
+
+          <form method="POST" action="ECFicheExp.php?id_exp=<?= $docIdExp ?>">
+            <input type="hidden" name="doc_action" value="delete" />
+            <input type="hidden" name="id_doc" value="<?= $docId ?>" />
+            <input type="hidden" name="doc_csrf_token" value="<?= htmlspecialchars($docDeleteToken, ENT_QUOTES, 'UTF-8') ?>" />
+
+            <div class="doc-form-actions">
+              <a class="doc-btn-secondary" href="#doc-detail-<?= $docId ?>">Annuler</a>
+              <button class="doc-btn-danger-solid" type="submit">Confirmer la suppression</button>
+            </div>
+          </form>
+        </div>
+      </article>
+    </section>
+  <?php } ?>
 </body>
 
 </html>
