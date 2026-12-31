@@ -75,13 +75,15 @@ CREATE TABLE INCIDENT(
    FOREIGN KEY(id_sess) REFERENCES SESSION(id_sess)
 );
 
-CREATE TABLE DOCUMENT(
+CREATE TABLE document(
    id_doc INT AUTO_INCREMENT,
-   nom_doc VARCHAR(50),
+   nom_doc VARCHAR(150) NOT NULL,
    type_doc VARCHAR(50),
+   desc_doc VARCHAR(500) NULL,
+   chemin_doc VARCHAR(255) NOT NULL DEFAULT '',
    id_exp INT NOT NULL,
    PRIMARY KEY(id_doc),
-   FOREIGN KEY(id_exp) REFERENCES EXPERIMENTATION(id_exp)
+   FOREIGN KEY(id_exp) REFERENCES experimentation(id_exp)
 );
 
 CREATE TABLE TRAVAILLER(
