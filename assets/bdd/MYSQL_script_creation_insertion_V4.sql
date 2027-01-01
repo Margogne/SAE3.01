@@ -161,7 +161,61 @@ CREATE TABLE RESERVATION (
       ON DELETE CASCADE ON UPDATE CASCADE,
    CHECK (datefin_res > datedeb_res)
 );
+USE Lab_Project_GRP04;
 
+-- 1. Moyens de rétribution / subvention rattachés à une expérimentation
+CREATE TABLE IF NOT EXISTS retribution (
+   id_retrib INT AUTO_INCREMENT,
+   montant_retrib DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+   devise_retrib VARCHAR(10) NOT NULL DEFAULT '€',
+   type_retrib VARCHAR(60) NOT NULL,
+   plateforme_retrib VARCHAR(100) NOT NULL DEFAULT '',
+   url_retrib VARCHAR(255) NULL,
+   desc_retrib VARCHAR(500) NULL,
+   utilise_code TINYINT(1) NOT NULL DEFAULT 1,
+   actif_retrib TINYINT(1) NOT NULL DEFAULT 1,
+   date_creation_retrib DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   id_exp INT NOT NULL,
+   PRIMARY KEY (id_retrib),
+   KEY idx_retrib_exp (id_exp),
+   FOREIGN KEY (id_exp) REFERENCES EXPERIMENTATION(id_exp) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 2. Stock de codes / jetons (Amazon, LimeSurvey, bons d'achat...)
+CREATE TABLE IF NOT EXISTS code_retrib (
+   id_code INT AUTO_INCREMENT,
+   valeur_code VARCHAR(100) NOT NULL,
+   statut_code VARCHAR(20) NOT NULL DEFAULT 'disponible',
+   date_creation_code DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   id_retrib INT NOT NULL,
+   PRIMARY KEY (id_code),
+   UNIQUE KEY uq_code_par_retrib (id_retrib, valeur_code),
+   KEY idx_code_retrib_statut (id_retrib, statut_code),
+   FOREIGN KEY (id_retrib) REFERENCES retribution(id_retrib) ON DELETE CASCADE,
+   CHECK (statut_code IN ('disponible', 'attribue', 'revoque'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 3. Attributions effectuées aux participants (avec ou sans code)
+CREATE TABLE IF NOT EXISTS attribution_retrib (
+   id_attrib INT AUTO_INCREMENT,
+   date_attrib DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   montant_attrib DECIMAL(10, 2) NOT NULL,
+   devise_attrib VARCHAR(10) NOT NULL DEFAULT '€',
+   note_attrib VARCHAR(255) NULL,
+   statut_attrib VARCHAR(20) NOT NULL DEFAULT 'attribue',
+   id_retrib INT NOT NULL,
+   id_code INT NULL,
+   id_util INT NOT NULL,
+   id_exp INT NOT NULL,
+   PRIMARY KEY (id_attrib),
+   UNIQUE KEY uq_attrib_code (id_code),
+   KEY idx_attrib_exp_util (id_exp, id_util),
+   FOREIGN KEY (id_retrib) REFERENCES retribution(id_retrib) ON DELETE RESTRICT,
+   FOREIGN KEY (id_code) REFERENCES code_retrib(id_code) ON DELETE SET NULL,
+   FOREIGN KEY (id_util) REFERENCES UTILISATEUR(id_util) ON DELETE CASCADE,
+   FOREIGN KEY (id_exp) REFERENCES EXPERIMENTATION(id_exp) ON DELETE CASCADE,
+   CHECK (statut_attrib IN ('attribue', 'remis', 'annule'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 -- Insertion des données
 
 INSERT INTO RESSOURCE (id_ress, nom_ress, desc_ress) VALUES

@@ -1,4 +1,382 @@
 <?php
+
+
+
+function get_participants_from_exp($id): array
+{
+    $bdd = get_bdd();
+    $sql = "SELECT
+                u.id_util,
+                u.nom_util,
+                u.prenom_util,
+                u.type_util,
+                u.date_util,
+                u.genre_util,
+                u.langues_util,
+                u.contr_util,
+                u.spec_util,
+                MAX(t.num_ordre) AS num_ordre,
+                MAX(r.nom_role) AS nom_role,
+                MAX(CASE WHEN t.id_util IS NOT NULL THEN 1 ELSE 0 END) AS via_travailler,
+                COUNT(DISTINCT p.id_sess) AS nb_sessions,
+                MIN(CASE WHEN p.id_sess IS NOT NULL THEN s_e.datedeb_sess END) AS premiere_session,
+                COUNT(DISTINCT CASE WHEN ar.statut_attrib <> 'annule' THEN ar.id_attrib END) AS nb_retribs,
+                COUNT(DISTINCT CASE WHEN ar.statut_attrib = 'remis' THEN ar.id_attrib END) AS nb_retribs_remis,
+                COUNT(DISTINCT CASE WHEN ar.statut_attrib = 'attribue' THEN ar.id_attrib END) AS nb_retribs_attribue
+            FROM UTILISATEUR AS u
+            INNER JOIN EXPERIMENTATION AS e
+                ON e.id_exp = :id_exp
+            LEFT JOIN TRAVAILLER AS t
+                ON t.id_exp = e.id_exp AND t.id_util = u.id_util
+            LEFT JOIN SESSION AS s_e
+                ON s_e.id_exp = e.id_exp
+            LEFT JOIN PARTICIPER AS p
+                ON p.id_sess = s_e.id_sess AND p.id_util = u.id_util
+            LEFT JOIN REFERENCER AS r
+                ON r.id_proj = e.id_proj AND r.id_util = u.id_util
+            LEFT JOIN attribution_retrib AS ar
+                ON ar.id_exp = e.id_exp AND ar.id_util = u.id_util
+            WHERE u.type_util = 'externe'
+              AND (t.id_util IS NOT NULL OR p.id_util IS NOT NULL)
+            GROUP BY
+                u.id_util, u.nom_util, u.prenom_util, u.type_util,
+                u.date_util, u.genre_util, u.langues_util, u.contr_util, u.spec_util
+            ORDER BY u.nom_util ASC, u.prenom_util ASC";
+
+    $stmt = $bdd->prepare($sql);
+    $stmt->execute([':id_exp' => (int) $id]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * Filtre et normalise une liste d'identifiants entiers positifs uniques.
+ */
+function _ec_normalize_ids(array $ids): array
+{
+    $clean = [];
+    foreach ($ids as $id) {
+        $v = (int) $id;
+        if ($v > 0) {
+            $clean[$v] = $v;
+        }
+    }
+    return array_values($clean);
+}
+
+/**
+ * Toutes les expérimentations (via TRAVAILLER et/ou PARTICIPER -> SESSION)
+ * indexées par id_util.
+ */
+function get_participants_experimentations_map(array $userIds): array
+{
+    $ids = _ec_normalize_ids($userIds);
+    if (empty($ids)) {
+        return [];
+    }
+
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $bdd = get_bdd();
+
+    $sql = "SELECT
+                u_src.id_util,
+                e.id_exp,
+                e.titre_exp,
+                e.desc_exp,
+                e.datedeb_exp,
+                e.datefin_exp,
+                e.dur_exp,
+                e.retrib_exp,
+                e.id_proj,
+                pr.nom_proj,
+                l.nom_lab,
+                l.ville_lab,
+                MAX(r.nom_role) AS nom_role,
+                MAX(u_src.via_travailler) AS via_travailler,
+                MAX(u_src.num_ordre) AS num_ordre,
+                SUM(u_src.nb_sess) AS nb_sessions
+            FROM (
+                SELECT t.id_util, t.id_exp, 1 AS via_travailler, t.num_ordre AS num_ordre, 0 AS nb_sess
+                FROM TRAVAILLER AS t
+                WHERE t.id_util IN ($ph)
+                UNION ALL
+                SELECT p.id_util, s.id_exp, 0 AS via_travailler, NULL AS num_ordre, COUNT(DISTINCT p.id_sess) AS nb_sess
+                FROM PARTICIPER AS p
+                INNER JOIN SESSION AS s ON s.id_sess = p.id_sess
+                WHERE p.id_util IN ($ph)
+                GROUP BY p.id_util, s.id_exp
+            ) AS u_src
+            INNER JOIN EXPERIMENTATION AS e ON e.id_exp = u_src.id_exp
+            LEFT JOIN PROJET AS pr ON pr.id_proj = e.id_proj
+            LEFT JOIN LABORATOIRE AS l ON l.id_lab = pr.id_lab
+            LEFT JOIN REFERENCER AS r ON r.id_proj = e.id_proj AND r.id_util = u_src.id_util
+            GROUP BY
+                u_src.id_util, e.id_exp, e.titre_exp, e.desc_exp, e.datedeb_exp, e.datefin_exp,
+                e.dur_exp, e.retrib_exp, e.id_proj, pr.nom_proj, l.nom_lab, l.ville_lab
+            ORDER BY u_src.id_util ASC, e.datedeb_exp DESC, e.id_exp DESC";
+
+    $stmt = $bdd->prepare($sql);
+    $stmt->execute(array_merge($ids, $ids));
+
+    $map = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $map[(int) $row['id_util']][] = $row;
+    }
+    return $map;
+}
+
+/**
+ * Sessions (table PARTICIPER) indexées par [id_util][id_exp].
+ */
+function get_participants_sessions_map(array $userIds): array
+{
+    $ids = _ec_normalize_ids($userIds);
+    if (empty($ids)) {
+        return [];
+    }
+
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $bdd = get_bdd();
+
+    $sql = "SELECT
+                p.id_util,
+                s.id_sess,
+                s.id_exp,
+                s.datedeb_sess,
+                s.datefin_sess,
+                s.statut_sess
+            FROM PARTICIPER AS p
+            INNER JOIN SESSION AS s ON s.id_sess = p.id_sess
+            WHERE p.id_util IN ($ph)
+            ORDER BY p.id_util ASC, s.datedeb_sess DESC, s.id_sess DESC";
+
+    $stmt = $bdd->prepare($sql);
+    $stmt->execute($ids);
+
+    $map = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $map[(int) $row['id_util']][(int) $row['id_exp']][] = $row;
+    }
+    return $map;
+}
+
+/**
+ * Projets référencés (table REFERENCER) indexés par id_util.
+ */
+function get_participants_projets_ref_map(array $userIds): array
+{
+    $ids = _ec_normalize_ids($userIds);
+    if (empty($ids)) {
+        return [];
+    }
+
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $bdd = get_bdd();
+
+    $sql = "SELECT
+                r.id_util,
+                pr.id_proj,
+                pr.nom_proj,
+                pr.datedeb_proj,
+                pr.datefin_proj,
+                l.nom_lab,
+                l.ville_lab,
+                r.nom_role
+            FROM REFERENCER AS r
+            INNER JOIN PROJET AS pr ON pr.id_proj = r.id_proj
+            LEFT JOIN LABORATOIRE AS l ON l.id_lab = pr.id_lab
+            WHERE r.id_util IN ($ph)
+            ORDER BY r.id_util ASC, pr.datedeb_proj DESC, pr.id_proj DESC";
+
+    $stmt = $bdd->prepare($sql);
+    $stmt->execute($ids);
+
+    $map = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $map[(int) $row['id_util']][] = $row;
+    }
+    return $map;
+}
+
+/**
+ * Historique complet des rétributions (toutes expérimentations) indexé par id_util.
+ */
+function get_participants_retributions_map(array $userIds): array
+{
+    $ids = _ec_normalize_ids($userIds);
+    if (empty($ids)) {
+        return [];
+    }
+
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $bdd = get_bdd();
+
+    $sql = "SELECT
+                ar.id_util,
+                ar.id_attrib,
+                ar.date_attrib,
+                ar.montant_attrib,
+                ar.devise_attrib,
+                ar.note_attrib,
+                ar.statut_attrib,
+                ar.id_exp,
+                e.titre_exp,
+                r.type_retrib,
+                r.plateforme_retrib,
+                cr.valeur_code
+            FROM attribution_retrib AS ar
+            INNER JOIN retribution AS r ON r.id_retrib = ar.id_retrib
+            INNER JOIN EXPERIMENTATION AS e ON e.id_exp = ar.id_exp
+            LEFT JOIN code_retrib AS cr ON cr.id_code = ar.id_code
+            WHERE ar.id_util IN ($ph)
+            ORDER BY ar.id_util ASC, ar.date_attrib DESC, ar.id_attrib DESC";
+
+    $stmt = $bdd->prepare($sql);
+    $stmt->execute($ids);
+
+    $map = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $map[(int) $row['id_util']][] = $row;
+    }
+    return $map;
+}
+
+/**
+ * Retire un participant externe d'une expérimentation sans casser les rétributions.
+ */
+function retirer_participant_from_exp(int $idExp, int $idUtil): array
+{
+    if ($idExp <= 0 || $idUtil <= 0) {
+        return ['ok' => false, 'message' => 'Paramètres invalides.'];
+    }
+
+    $bdd = get_bdd();
+    $bdd->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
+    try {
+        $bdd->beginTransaction();
+
+        // 1. Vérifier que l'utilisateur existe et est bien externe
+        $stmtUser = $bdd->prepare(
+            "SELECT nom_util, prenom_util, type_util
+             FROM UTILISATEUR
+             WHERE id_util = :id_util"
+        );
+        $stmtUser->execute([':id_util' => $idUtil]);
+        $user = $stmtUser->fetch(PDO::FETCH_ASSOC);
+
+        if (!$user || $user['type_util'] !== 'externe') {
+            $bdd->rollBack();
+            return ['ok' => false, 'message' => "Seul un participant externe peut être retiré."];
+        }
+
+        // 2. Projet parent de l'expérimentation
+        $stmtExp = $bdd->prepare(
+            "SELECT id_proj FROM EXPERIMENTATION WHERE id_exp = :id_exp"
+        );
+        $stmtExp->execute([':id_exp' => $idExp]);
+        $exp = $stmtExp->fetch(PDO::FETCH_ASSOC);
+
+        if (!$exp) {
+            $bdd->rollBack();
+            return ['ok' => false, 'message' => "Expérimentation introuvable."];
+        }
+
+        $idProj = $exp['id_proj'] !== null ? (int) $exp['id_proj'] : null;
+
+        // 3. Retrait de TRAVAILLER
+        $stmtTrav = $bdd->prepare(
+            "DELETE FROM TRAVAILLER WHERE id_exp = :id_exp AND id_util = :id_util"
+        );
+        $stmtTrav->execute([':id_exp' => $idExp, ':id_util' => $idUtil]);
+        $deletedTrav = $stmtTrav->rowCount();
+
+        // 4. Retrait des sessions de cette expérimentation dans PARTICIPER
+        $stmtPart = $bdd->prepare(
+            "DELETE p
+             FROM PARTICIPER AS p
+             INNER JOIN SESSION AS s ON s.id_sess = p.id_sess
+             WHERE s.id_exp = :id_exp AND p.id_util = :id_util"
+        );
+        $stmtPart->execute([':id_exp' => $idExp, ':id_util' => $idUtil]);
+        $deletedPart = $stmtPart->rowCount();
+
+        if ($deletedTrav === 0 && $deletedPart === 0) {
+            $bdd->rollBack();
+            return ['ok' => false, 'message' => "Ce participant n'est pas (ou plus) inscrit à cette expérimentation."];
+        }
+
+        // 5. Nettoyage conditionnel de REFERENCER (uniquement si rôle 'participant' et plus aucune autre exp dans le projet)
+        $removedProjRef = false;
+        if ($idProj !== null) {
+            $stmtRem = $bdd->prepare(
+                "SELECT COUNT(*) FROM (
+                    SELECT t.id_util
+                    FROM TRAVAILLER AS t
+                    INNER JOIN EXPERIMENTATION AS e ON e.id_exp = t.id_exp
+                    WHERE e.id_proj = :id_proj1 AND t.id_util = :id_util1
+                    UNION ALL
+                    SELECT p.id_util
+                    FROM PARTICIPER AS p
+                    INNER JOIN SESSION AS s ON s.id_sess = p.id_sess
+                    INNER JOIN EXPERIMENTATION AS e ON e.id_exp = s.id_exp
+                    WHERE e.id_proj = :id_proj2 AND p.id_util = :id_util2
+                ) AS remaining"
+            );
+            $stmtRem->execute([
+                ':id_proj1' => $idProj,
+                ':id_util1' => $idUtil,
+                ':id_proj2' => $idProj,
+                ':id_util2' => $idUtil
+            ]);
+
+            if ((int) $stmtRem->fetchColumn() === 0) {
+                $stmtRef = $bdd->prepare(
+                    "DELETE FROM REFERENCER
+                     WHERE id_proj = :id_proj
+                       AND id_util = :id_util
+                       AND nom_role = 'participant'"
+                );
+                $stmtRef->execute([':id_proj' => $idProj, ':id_util' => $idUtil]);
+                $removedProjRef = $stmtRef->rowCount() > 0;
+            }
+        }
+
+        // 6. Compter les rétributions conservées pour informer l'enseignant-chercheur
+        $stmtRetrib = $bdd->prepare(
+            "SELECT COUNT(*)
+             FROM attribution_retrib
+             WHERE id_exp = :id_exp
+               AND id_util = :id_util
+               AND statut_attrib <> 'annule'"
+        );
+        $stmtRetrib->execute([':id_exp' => $idExp, ':id_util' => $idUtil]);
+        $nbRetribs = (int) $stmtRetrib->fetchColumn();
+
+        $bdd->commit();
+
+        $nomComplet = trim(($user['prenom_util'] ?? '') . ' ' . ($user['nom_util'] ?? ''));
+        $msg = $nomComplet . " a été retiré(e) de l'expérimentation";
+        if ($deletedPart > 0) {
+            $msg .= ' (' . $deletedPart . ' session(s) désinscrite(s))';
+        }
+        $msg .= '.';
+        if ($removedProjRef) {
+            $msg .= " Son rôle « participant » sur le projet parent a également été retiré.";
+        }
+        if ($nbRetribs > 0) {
+            $msg .= " L'historique de " . $nbRetribs . " rétribution(s) (et les codes associés) a été conservé.";
+        }
+
+        return ['ok' => true, 'message' => $msg];
+    } catch (Throwable $e) {
+        if ($bdd->inTransaction()) {
+            $bdd->rollBack();
+        }
+        error_log('Erreur retirer_participant_from_exp: ' . $e->getMessage());
+        return ['ok' => false, 'message' => "Erreur base de données lors du retrait du participant."];
+    }
+}
+
 /*-----------------------------------------
             Base
 -----------------------------------------*/
@@ -148,6 +526,23 @@ function get_prochaine_echeance_exp_from_util($id): string
     return $date->format('d/m/Y');
 }
 
+/* #Session */
+/* #Session */
+function get_sessions_from_exp($id): array
+{
+    $bdd = get_bdd();
+    $sql = "SELECT id_sess, datedeb_sess, datefin_sess, statut_sess
+            FROM session
+            WHERE id_exp = :id_exp
+            ORDER BY datedeb_sess DESC";
+
+    $stmt = $bdd->prepare($sql);
+    $stmt->execute([
+        ':id_exp' => (int) $id
+    ]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
 /* #Ressource */
 function get_materiels(){
     $bdd = get_bdd();
@@ -221,22 +616,215 @@ function get_participants_from_util($id){
     $result = $query->fetchAll(PDO::FETCH_ASSOC);
     return $result;
 }
-function get_participants_from_exp($id): array
+
+
+/**
+ * Récupère les informations d'un participant externe vérifié comme rattaché à l'expérimentation.
+ */
+function get_participant_in_exp(int $idExp, int $idUtil): ?array
 {
+    if ($idExp <= 0 || $idUtil <= 0) {
+        return null;
+    }
+
     $bdd = get_bdd();
-    $sql = "SELECT u.*, t.num_ordre, r.nom_role
-            FROM utilisateur AS u
-            INNER JOIN travailler AS t ON t.id_util = u.id_util
-            INNER JOIN experimentation AS e ON e.id_exp = t.id_exp
-            LEFT JOIN referencer AS r ON r.id_proj = e.id_proj AND r.id_util = u.id_util
-            WHERE e.id_exp = :id_exp
-              AND u.type_util = 'externe'";
+    $sql = "SELECT
+                u.id_util,
+                u.nom_util,
+                u.prenom_util,
+                u.type_util,
+                u.date_util,
+                u.genre_util,
+                u.langues_util,
+                u.contr_util,
+                u.spec_util,
+                MAX(t.num_ordre) AS num_ordre,
+                MAX(r.nom_role) AS nom_role,
+                MAX(CASE WHEN t.id_util IS NOT NULL THEN 1 ELSE 0 END) AS via_travailler,
+                COUNT(DISTINCT p.id_sess) AS nb_sessions,
+                COUNT(DISTINCT CASE WHEN ar.statut_attrib <> 'annule' THEN ar.id_attrib END) AS nb_retribs
+            FROM UTILISATEUR AS u
+            INNER JOIN EXPERIMENTATION AS e
+                ON e.id_exp = :id_exp
+            LEFT JOIN TRAVAILLER AS t
+                ON t.id_exp = e.id_exp AND t.id_util = u.id_util
+            LEFT JOIN SESSION AS s_e
+                ON s_e.id_exp = e.id_exp
+            LEFT JOIN PARTICIPER AS p
+                ON p.id_sess = s_e.id_sess AND p.id_util = u.id_util
+            LEFT JOIN REFERENCER AS r
+                ON r.id_proj = e.id_proj AND r.id_util = u.id_util
+            LEFT JOIN attribution_retrib AS ar
+                ON ar.id_exp = e.id_exp AND ar.id_util = u.id_util
+            WHERE u.id_util = :id_util
+              AND u.type_util = 'externe'
+              AND (t.id_util IS NOT NULL OR p.id_util IS NOT NULL)
+            GROUP BY
+                u.id_util, u.nom_util, u.prenom_util, u.type_util,
+                u.date_util, u.genre_util, u.langues_util, u.contr_util, u.spec_util";
+
     $stmt = $bdd->prepare($sql);
     $stmt->execute([
-        ':id_exp' => $id
+        ':id_exp'  => $idExp,
+        ':id_util' => $idUtil
     ]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    return $row ?: null;
+}
+
+/**
+ * Liste toutes les expérimentations auxquelles le participant est rattaché
+ * (via TRAVAILLER et/ou PARTICIPER -> SESSION), sans doublon.
+ */
+function get_participant_experimentations(int $idUtil): array
+{
+    $bdd = get_bdd();
+    $sql = "SELECT
+                e.id_exp,
+                e.titre_exp,
+                e.desc_exp,
+                e.datedeb_exp,
+                e.datefin_exp,
+                e.dur_exp,
+                e.retrib_exp,
+                e.id_proj,
+                pr.nom_proj,
+                l.nom_lab,
+                l.ville_lab,
+                MAX(r.nom_role) AS nom_role,
+                MAX(CASE WHEN t.id_util IS NOT NULL THEN 1 ELSE 0 END) AS via_travailler,
+                MAX(t.num_ordre) AS num_ordre,
+                COUNT(DISTINCT pa.id_sess) AS nb_sessions
+            FROM EXPERIMENTATION AS e
+            LEFT JOIN PROJET AS pr
+                ON pr.id_proj = e.id_proj
+            LEFT JOIN LABORATOIRE AS l
+                ON l.id_lab = pr.id_lab
+            LEFT JOIN TRAVAILLER AS t
+                ON t.id_exp = e.id_exp AND t.id_util = :id_util1
+            LEFT JOIN SESSION AS s
+                ON s.id_exp = e.id_exp
+            LEFT JOIN PARTICIPER AS pa
+                ON pa.id_sess = s.id_sess AND pa.id_util = :id_util2
+            LEFT JOIN REFERENCER AS r
+                ON r.id_proj = e.id_proj AND r.id_util = :id_util3
+            WHERE (t.id_util IS NOT NULL OR pa.id_util IS NOT NULL)
+            GROUP BY
+                e.id_exp, e.titre_exp, e.desc_exp, e.datedeb_exp, e.datefin_exp,
+                e.dur_exp, e.retrib_exp, e.id_proj, pr.nom_proj, l.nom_lab, l.ville_lab
+            ORDER BY e.datedeb_exp DESC, e.id_exp DESC";
+
+    $stmt = $bdd->prepare($sql);
+    $stmt->execute([
+        ':id_util1' => $idUtil,
+        ':id_util2' => $idUtil,
+        ':id_util3' => $idUtil
+    ]);
+
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
+
+/**
+ * Sessions auxquelles le participant est inscrit (table PARTICIPER), indexées par id_exp.
+ */
+function get_participant_sessions_by_exp(int $idUtil): array
+{
+    $bdd = get_bdd();
+    $sql = "SELECT
+                s.id_sess,
+                s.id_exp,
+                s.datedeb_sess,
+                s.datefin_sess,
+                s.statut_sess
+            FROM PARTICIPER AS p
+            INNER JOIN SESSION AS s
+                ON s.id_sess = p.id_sess
+            WHERE p.id_util = :id_util
+            ORDER BY s.datedeb_sess DESC, s.id_sess DESC";
+
+    $stmt = $bdd->prepare($sql);
+    $stmt->execute([':id_util' => $idUtil]);
+
+    $grouped = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $sess) {
+        $grouped[(int) $sess['id_exp']][] = $sess;
+    }
+
+    return $grouped;
+}
+
+/**
+ * Projets dans lesquels l'utilisateur est référencé (table REFERENCER).
+ */
+function get_participant_projets_references(int $idUtil): array
+{
+    $bdd = get_bdd();
+    $sql = "SELECT
+                pr.id_proj,
+                pr.nom_proj,
+                pr.datedeb_proj,
+                pr.datefin_proj,
+                l.nom_lab,
+                l.ville_lab,
+                r.nom_role
+            FROM REFERENCER AS r
+            INNER JOIN PROJET AS pr
+                ON pr.id_proj = r.id_proj
+            LEFT JOIN LABORATOIRE AS l
+                ON l.id_lab = pr.id_lab
+            WHERE r.id_util = :id_util
+            ORDER BY pr.datedeb_proj DESC, pr.id_proj DESC";
+
+    $stmt = $bdd->prepare($sql);
+    $stmt->execute([':id_util' => $idUtil]);
+
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * Historique des rétributions attribuées au participant.
+ */
+function get_participant_retributions(int $idUtil): array
+{
+    $bdd = get_bdd();
+    $sql = "SELECT
+                ar.id_attrib,
+                ar.date_attrib,
+                ar.montant_attrib,
+                ar.devise_attrib,
+                ar.note_attrib,
+                ar.statut_attrib,
+                ar.id_exp,
+                e.titre_exp,
+                r.type_retrib,
+                r.plateforme_retrib,
+                cr.valeur_code
+            FROM attribution_retrib AS ar
+            INNER JOIN retribution AS r
+                ON r.id_retrib = ar.id_retrib
+            INNER JOIN EXPERIMENTATION AS e
+                ON e.id_exp = ar.id_exp
+            LEFT JOIN code_retrib AS cr
+                ON cr.id_code = ar.id_code
+            WHERE ar.id_util = :id_util
+            ORDER BY ar.date_attrib DESC, ar.id_attrib DESC";
+
+    $stmt = $bdd->prepare($sql);
+    $stmt->execute([':id_util' => $idUtil]);
+
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * Retire un participant externe d'une expérimentation :
+ * - Supprime le lien TRAVAILLER pour (id_exp, id_util)
+ * - Supprime les inscriptions PARTICIPER pour les sessions de cette expérimentation
+ * - Nettoie REFERENCER uniquement si son rôle est 'participant' ET qu'il n'est plus lié
+ *   à aucune autre expérimentation du même projet
+ * - Conserve attribution_retrib (traçabilité comptable)
+ */
+
 
 function get_EC_from_proj($id){
     $bdd = get_bdd();
@@ -343,9 +931,9 @@ function insert_proj()
 function insert_incident()
 {
     
-    $titreIncid = trim((string) ($post['titre_incid'] ?? ''));
-    $descIncid  = trim((string) ($post['desc_incid'] ?? ''));
-    $idSess     = ($post['id_sess'] ?? 0);
+    $titreIncid = trim((string) ($_POST['titre_incid'] ?? ''));
+    $descIncid  = trim((string) ($_POST['desc_incid'] ?? ''));
+    $idSess     = ($_POST['id_sess'] ?? 0);
 
     if ($titreIncid === '' || $idSess <= 0) {
         return false;
@@ -391,4 +979,12 @@ function insert_rapport()
         ':id_exp'            => $idExp
     ]);
 }
+
+
+
+
+
+
+
+
 ?>
