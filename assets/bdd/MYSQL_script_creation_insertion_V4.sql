@@ -440,3 +440,9 @@ INSERT INTO RESERVATION (datedeb_res, datefin_res, id_sess, id_ress) VALUES
 -- Session 10 (2025-02-05, Planifié) : Amphithéâtre Euler (6) + Kit Micros & Enceintes Conférence (32)
 ('2025-02-05 08:30:00', '2025-02-05 12:30:00', 10, 6),
 ('2025-02-05 08:30:00', '2025-02-05 12:30:00', 10, 32);
+
+
+INSERT INTO retribution (montant_retrib, devise_retrib, type_retrib, plateforme_retrib, url_retrib, desc_retrib, utilise_code, actif_retrib, id_exp)
+VALUES
+(10.00, '€', 'Code réduction', 'Amazon', 'https://www.amazon.fr/', 'Bon cadeau numérique envoyé au participant.', 1, 1, 1),
+(5.00, '€', 'Coupon LimeSurvey', 'LimeSurvey', 'https://limesurvey.org/', 'Jeton à importer dans LimeSurvey pour valider la rétribution.', 1, 1, 1);

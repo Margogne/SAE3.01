@@ -734,3 +734,410 @@ function doc_get_delete_feedback(): ?array
     $code = (string) $_GET['doc_err'];
     return isset($messages[$code]) ? ['type' => 'error', 'text' => $messages[$code]] : null;
 }
+
+/* =========================================================================
+ * Extensions Projet (ECFicheProj.php) — réutilisent les helpers ci-dessus
+ * sans modifier le comportement de ECFicheExp.php.
+ * ========================================================================= */
+
+/**
+ * Retourne l'identifiant du projet courant depuis l'URL (insensible à la casse de la clé).
+ */
+function doc_get_current_proj_id(): int
+{
+    $get = array_change_key_case($_GET, CASE_LOWER);
+    return isset($get['id_proj']) ? max(0, (int) $get['id_proj']) : 0;
+}
+
+/**
+ * Vérifie qu'un projet existe bien en base.
+ */
+function doc_check_proj_exists(int $idProj): bool
+{
+    if ($idProj <= 0) {
+        return false;
+    }
+    try {
+        $bdd = doc_get_pdo();
+        $stmt = $bdd->prepare('SELECT id_proj FROM projet WHERE id_proj = :id_proj LIMIT 1');
+        $stmt->execute([':id_proj' => $idProj]);
+        return (bool) $stmt->fetchColumn();
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * Vérifie qu'une expérimentation appartient bien au projet donné.
+ */
+function doc_check_exp_in_proj(int $idExp, int $idProj): bool
+{
+    if ($idExp <= 0 || $idProj <= 0) {
+        return false;
+    }
+    try {
+        $bdd = doc_get_pdo();
+        $stmt = $bdd->prepare(
+            'SELECT id_exp FROM experimentation WHERE id_exp = :id_exp AND id_proj = :id_proj LIMIT 1'
+        );
+        $stmt->execute([
+            ':id_exp'  => $idExp,
+            ':id_proj' => $idProj
+        ]);
+        return (bool) $stmt->fetchColumn();
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * Récupère tous les documents liés aux expérimentations d'un projet (les plus récents en premier),
+ * en incluant titre_exp pour identifier l'expérimentation d'origine.
+ */
+function doc_get_documents_from_proj(int $idProj): array
+{
+    if ($idProj <= 0) {
+        return [];
+    }
+    try {
+        $bdd = doc_get_pdo();
+        $stmt = $bdd->prepare(
+            'SELECT d.*, e.titre_exp
+             FROM document AS d
+             INNER JOIN experimentation AS e ON e.id_exp = d.id_exp
+             WHERE e.id_proj = :id_proj
+             ORDER BY d.id_doc DESC'
+        );
+        $stmt->execute([':id_proj' => $idProj]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return is_array($rows) ? $rows : [];
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * Redirige vers ECFicheProj.php (pattern PRG) en rouvrant la modale de gestion.
+ */
+function doc_proj_redirect_with_status(int $idProj, string $param, string $value): void
+{
+    $url = 'ECFicheProj.php?id_proj=' . $idProj . '&' . $param . '=' . rawurlencode($value) . '#doc-modal';
+    header('Location: ' . $url);
+    exit();
+}
+
+/**
+ * Gère le téléchargement sécurisé d'un document depuis ?id_proj=<id>&download_doc=<id_doc>.
+ */
+function doc_proj_handle_download(int $idProj): void
+{
+    if (!isset($_GET['download_doc'])) {
+        return;
+    }
+
+    $idDoc = (int) $_GET['download_doc'];
+    if ($idProj <= 0 || $idDoc <= 0) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'file_missing');
+    }
+
+    try {
+        $bdd = doc_get_pdo();
+        $stmt = $bdd->prepare(
+            'SELECT d.*
+             FROM document AS d
+             INNER JOIN experimentation AS e ON e.id_exp = d.id_exp
+             WHERE d.id_doc = :id_doc AND e.id_proj = :id_proj
+             LIMIT 1'
+        );
+        $stmt->execute([
+            ':id_doc'  => $idDoc,
+            ':id_proj' => $idProj
+        ]);
+        $doc = $stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'db_error');
+    }
+
+    if (!$doc) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'file_missing');
+    }
+
+    $absPath = doc_resolve_file_path((string) ($doc['chemin_doc'] ?? ''));
+    if ($absPath === null) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'file_missing');
+    }
+
+    $size = @filesize($absPath);
+    if ($size === false) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'file_missing');
+    }
+
+    $ext = strtolower((string) pathinfo($absPath, PATHINFO_EXTENSION));
+    $downloadName = doc_get_download_name($doc);
+    $asciiFallback = preg_replace('/[^\x20-\x7E]/', '_', $downloadName);
+    $asciiFallback = str_replace(['"', '\\'], '_', (string) $asciiFallback);
+    $mime = doc_get_mime_type($absPath, $ext);
+
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+
+    header('Content-Description: File Transfer');
+    header('Content-Type: ' . $mime);
+    header('Content-Disposition: attachment; filename="' . $asciiFallback . '"; filename*=UTF-8\'\'' . rawurlencode($downloadName));
+    header('Content-Length: ' . $size);
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, max-age=0, must-revalidate');
+    header('Pragma: public');
+
+    readfile($absPath);
+    exit();
+}
+
+/**
+ * Traite l'ajout d'un document depuis ECFicheProj.php (associé à une expérimentation du projet)
+ * puis redirige vers la modale.
+ */
+function doc_proj_handle_post(int $idProj): void
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        return;
+    }
+
+    if (empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'post_too_large');
+    }
+
+    if (($_POST['doc_action'] ?? '') !== 'upload') {
+        return;
+    }
+
+    if ($idProj <= 0 || !doc_check_proj_exists($idProj)) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'bad_proj');
+    }
+
+    if (!function_exists('get_experimentations_from_projet')) {
+        require_once __DIR__ . '/ECModel.php';
+    }
+
+    $expsProj = get_experimentations_from_projet($idProj);
+    if (empty($expsProj)) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'no_exp');
+    }
+
+    $idExp = isset($_POST['id_exp']) ? (int) $_POST['id_exp'] : 0;
+    if (!doc_check_exp_in_proj($idExp, $idProj)) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'exp_not_in_proj');
+    }
+
+    if (!isset($_FILES['fichier_doc']) || !is_array($_FILES['fichier_doc'])) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'no_file');
+    }
+
+    $file = $_FILES['fichier_doc'];
+    $errorCode = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+
+    if ($errorCode !== UPLOAD_ERR_OK) {
+        if ($errorCode === UPLOAD_ERR_INI_SIZE || $errorCode === UPLOAD_ERR_FORM_SIZE) {
+            doc_proj_redirect_with_status($idProj, 'doc_err', 'too_large');
+        }
+        if ($errorCode === UPLOAD_ERR_NO_FILE) {
+            doc_proj_redirect_with_status($idProj, 'doc_err', 'no_file');
+        }
+        if ($errorCode === UPLOAD_ERR_PARTIAL) {
+            doc_proj_redirect_with_status($idProj, 'doc_err', 'partial');
+        }
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'upload_error');
+    }
+
+    $tmpName  = (string) ($file['tmp_name'] ?? '');
+    $origName = (string) ($file['name'] ?? '');
+    $fileSize = (int) ($file['size'] ?? 0);
+
+    if ($tmpName === '' || !is_uploaded_file($tmpName)) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'upload_error');
+    }
+    if ($fileSize <= 0) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'empty_file');
+    }
+    if ($fileSize > DOC_MAX_FILE_SIZE) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'too_large');
+    }
+
+    $ext = strtolower((string) pathinfo($origName, PATHINFO_EXTENSION));
+    if ($ext === '' || !in_array($ext, DOC_ALLOWED_EXTENSIONS, true)) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'bad_ext');
+    }
+
+    if (function_exists('finfo_open')) {
+        $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo !== false) {
+            $detectedMime = strtolower((string) @finfo_file($finfo, $tmpName));
+            @finfo_close($finfo);
+            if ($detectedMime !== '' && in_array($detectedMime, DOC_FORBIDDEN_MIMES, true)) {
+                doc_proj_redirect_with_status($idProj, 'doc_err', 'bad_mime');
+            }
+        }
+    }
+
+    $nomSaisi = trim((string) ($_POST['nom_doc'] ?? ''));
+    $nomSaisi = (string) preg_replace('/\s+/u', ' ', $nomSaisi);
+    if ($nomSaisi === '') {
+        $nomSaisi = trim((string) pathinfo($origName, PATHINFO_FILENAME));
+    }
+    if ($nomSaisi === '') {
+        $nomSaisi = 'document';
+    }
+    $nomDoc = mb_substr($nomSaisi, 0, 150);
+
+    $typeDoc = trim((string) ($_POST['type_doc'] ?? ''));
+    if (!in_array($typeDoc, DOC_ALLOWED_TYPES, true)) {
+        $typeDoc = 'autres documents administratifs';
+    }
+
+    $descSaisie = trim((string) ($_POST['desc_doc'] ?? ''));
+    $descDoc = $descSaisie !== '' ? mb_substr($descSaisie, 0, 500) : null;
+
+    $expDir = doc_ensure_storage_dir($idExp);
+    if ($expDir === null) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'storage_not_writable');
+    }
+
+    try {
+        $rand = bin2hex(random_bytes(6));
+    } catch (Throwable $e) {
+        $rand = substr(md5(uniqid((string) mt_rand(), true)), 0, 12);
+    }
+
+    $storedName = 'doc_' . $idExp . '_' . date('Ymd_His') . '_' . $rand . '.' . $ext;
+    $destAbs    = $expDir . DIRECTORY_SEPARATOR . $storedName;
+    $cheminRel  = 'uploads/documents/exp_' . $idExp . '/' . $storedName;
+
+    if (!@move_uploaded_file($tmpName, $destAbs)) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'move_failed');
+    }
+
+    @chmod($destAbs, 0644);
+
+    try {
+        $bdd = doc_get_pdo();
+        $stmt = $bdd->prepare(
+            'INSERT INTO document (nom_doc, type_doc, desc_doc, chemin_doc, id_exp)
+             VALUES (:nom_doc, :type_doc, :desc_doc, :chemin_doc, :id_exp)'
+        );
+        $stmt->execute([
+            ':nom_doc'    => $nomDoc,
+            ':type_doc'   => $typeDoc,
+            ':desc_doc'   => $descDoc,
+            ':chemin_doc' => $cheminRel,
+            ':id_exp'     => $idExp
+        ]);
+    } catch (PDOException $e) {
+        @unlink($destAbs);
+        $msg = $e->getMessage();
+        if ($e->getCode() === '42S22' || stripos($msg, 'Unknown column') !== false) {
+            doc_proj_redirect_with_status($idProj, 'doc_err', 'db_schema');
+        }
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'db_error');
+    } catch (Throwable $e) {
+        @unlink($destAbs);
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'db_error');
+    }
+
+    doc_proj_redirect_with_status($idProj, 'doc_msg', 'ok');
+}
+
+/**
+ * Supprime un document appartenant au projet (entrée BDD + fichier physique) via POST doc_action=delete.
+ */
+function doc_proj_handle_delete(int $idProj): void
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        return;
+    }
+
+    if (($_POST['doc_action'] ?? '') !== 'delete') {
+        return;
+    }
+
+    $idDoc = isset($_POST['id_doc']) ? (int) $_POST['id_doc'] : 0;
+    if ($idProj <= 0 || $idDoc <= 0) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'bad_doc');
+    }
+
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    $sessionToken = (string) ($_SESSION['doc_csrf_token'] ?? '');
+    $postedToken  = (string) ($_POST['doc_csrf_token'] ?? '');
+    if ($sessionToken === '' || $postedToken === '' || !hash_equals($sessionToken, $postedToken)) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'bad_csrf');
+    }
+
+    try {
+        $bdd = doc_get_pdo();
+        $stmtSelect = $bdd->prepare(
+            'SELECT d.id_doc, d.id_exp, d.chemin_doc
+             FROM document AS d
+             INNER JOIN experimentation AS e ON e.id_exp = d.id_exp
+             WHERE d.id_doc = :id_doc AND e.id_proj = :id_proj
+             LIMIT 1'
+        );
+        $stmtSelect->execute([
+            ':id_doc'  => $idDoc,
+            ':id_proj' => $idProj
+        ]);
+        $doc = $stmtSelect->fetch(PDO::FETCH_ASSOC);
+
+        if (!$doc) {
+            doc_proj_redirect_with_status($idProj, 'doc_err', 'bad_doc');
+        }
+
+        $absPath = doc_resolve_file_path((string) ($doc['chemin_doc'] ?? ''));
+
+        $stmtDelete = $bdd->prepare(
+            'DELETE FROM document WHERE id_doc = :id_doc AND id_exp = :id_exp'
+        );
+        $stmtDelete->execute([
+            ':id_doc' => $idDoc,
+            ':id_exp' => (int) $doc['id_exp']
+        ]);
+
+        if ($stmtDelete->rowCount() <= 0) {
+            doc_proj_redirect_with_status($idProj, 'doc_err', 'delete_failed');
+        }
+    } catch (Throwable $e) {
+        doc_proj_redirect_with_status($idProj, 'doc_err', 'delete_failed');
+    }
+
+    if ($absPath !== null && is_file($absPath)) {
+        if (!@unlink($absPath)) {
+            doc_proj_redirect_with_status($idProj, 'doc_msg', 'deleted_orphan');
+        }
+    }
+
+    doc_proj_redirect_with_status($idProj, 'doc_msg', 'deleted');
+}
+
+/**
+ * Retourne le message de retour pour les erreurs spécifiques projet, ou délègue à doc_get_feedback().
+ */
+function doc_proj_get_feedback(): ?array
+{
+    if (isset($_GET['doc_err'])) {
+        $projMessages = [
+            'bad_proj'        => 'Projet introuvable.',
+            'no_exp'          => 'Ce projet ne contient aucune expérimentation : créez-en une avant d’ajouter un document.',
+            'exp_not_in_proj' => 'L’expérimentation sélectionnée n’appartient pas à ce projet.'
+        ];
+        $code = (string) $_GET['doc_err'];
+        if (isset($projMessages[$code])) {
+            return [
+                'type' => 'error',
+                'text' => $projMessages[$code]
+            ];
+        }
+    }
+
+    return doc_get_feedback();
+}

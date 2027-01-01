@@ -106,3 +106,6 @@ footer { min-height: 60px; display: flex; align-items: center; gap: 8px; padding
   .document-heading { align-items: flex-start; gap: 12px; }.document-heading h2 { align-items: flex-start; }.add-button { padding-inline: 12px; }.visibility-box strong { align-items: flex-start; }
   .experiment-info strong { white-space: normal; }.experiment-row { grid-template-columns: 4px 1fr; }.experiment-row time { grid-column: 2; }.experiment-row button { grid-column: 2; }
 }
+.doc-gear-icon {
+  filter: brightness(0) invert(1);
+}
