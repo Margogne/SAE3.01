@@ -8,8 +8,8 @@ include "../controller/ECController.php";
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Dashboard - Espace Enseignant-Chercheur · LIUM - Le Mans Université</title>
-    <link rel="stylesheet" href="../style/ECDashboard.css" />
-    <link rel="stylesheet" href="../style/ECheader.css" />
+    <link rel="stylesheet" href="../style/ECDashboard.css?v=<?= filemtime(__DIR__ . '/../style/ECDashboard.css') ?>" />
+    <link rel="stylesheet" href="../style/ECheader.css?v=<?= filemtime(__DIR__ . '/../style/ECheader.css') ?>" />
 </head>
 
 <body>
