@@ -51,9 +51,9 @@ include_once "../controller/ECController.php";
                 </svg>
                 <p class="text-66"><span class="text-rgb-29-40-79">Équipements &amp; Matériel</span></p>
               </div>
-              <div class="button-67">
-                <a href="Planning.php"><p class="text-68"><span class="text-white">Ouvrir planning global</span></p></a>
-              </div>
+              <a href="Planning.php"><div class="button-67">
+                <p class="text-68"><span class="text-white">Ouvrir planning global</span></p>
+              </div></a>
             </div>
 
             <div class="list-69">
@@ -98,9 +98,9 @@ include_once "../controller/ECController.php";
                 </svg>
                 <p class="text-114"><span class="text-rgb-29-40-79">Salles d'Expérimentation &amp; Plannings</span></p>
               </div>
-              <div class="button-115">
-                <a href="Planning.php"><p class="text-68"><span class="text-white">Ouvrir planning global</span></p></a>
-              </div>
+              <a href="Planning.php"><div class="button-67">
+                <p class="text-68"><span class="text-white">Ouvrir planning global</span></p>
+              </div></a>
             </div>
 
             <div class="list-117">
