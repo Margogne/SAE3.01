@@ -7,6 +7,13 @@
       box-sizing: border-box;
     }
 
+    .document-heading a.add-button {
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
     .doc-gear-icon {
       width: 16px;
       height: 16px;
@@ -60,6 +67,43 @@
       color: #94a3b8;
       background: transparent;
       cursor: not-allowed;
+    }
+
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .file-row {
+      min-height: 50px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: white;
+      padding: 10px 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .file-copy {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .file-copy strong {
+      color: #1e293b;
+      font: 700 13px 'Roboto:Bold', Arial, sans-serif;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-copy small {
+      color: #64748b;
+      font: 400 11px 'Roboto:Regular', Arial, sans-serif;
     }
 
     .doc-sidebar-empty {
@@ -645,6 +689,16 @@
       color: #152536;
       font: 400 13px/1.45 'Roboto:Regular', Arial, sans-serif;
       word-break: break-word;
+    }
+
+    .doc-detail-list dd a {
+      color: #c94a29;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .doc-detail-list dd a:hover {
+      text-decoration: underline;
     }
 
     .doc-detail-muted {
