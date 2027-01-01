@@ -9,7 +9,11 @@ if(isset($_POST["titre_exp"]) && isset( $_POST["desc_exp"]) && isset($_POST["id_
     insert_exp();
 }
 if (isset($_POST["nom_proj"]) && isset($_POST["desc_proj"]) && isset($_POST["datefin_proj"]) && isset($_POST["id_lab"])) {
-    insert_proj();
+    $newProjId = insert_proj();
+    if ($newProjId > 0) {
+        header('Location: ECFicheProj.php?id_proj=' . $newProjId);
+        exit();
+    }
 }
 if (isset($_POST['titre_incid'], $_POST['desc_incid'], $_POST['id_sess'])) {
     insert_incident();

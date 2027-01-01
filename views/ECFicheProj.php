@@ -119,6 +119,10 @@ $docDeleteToken    = doc_get_delete_token();
                       $docMeta   = doc_get_extension_meta($docExt);
                       $docExists = doc_file_exists($doc);
                       $docSize   = doc_get_size_label($doc);
+                      $docOrigin = trim((string) ($doc['titre_exp'] ?? ''));
+                      if ($docOrigin === '') {
+                        $docOrigin = 'Document du projet';
+                      }
                     ?>
                       <div class="file-row">
                         <span class="doc-ext-badge" style="background: <?= htmlspecialchars($docMeta['bg'], ENT_QUOTES, 'UTF-8') ?>; color: <?= htmlspecialchars($docMeta['color'], ENT_QUOTES, 'UTF-8') ?>;">
@@ -126,7 +130,7 @@ $docDeleteToken    = doc_get_delete_token();
                         </span>
                         <a class="file-copy doc-row-main" href="#doc-detail-<?= (int) $doc['id_doc'] ?>">
                           <strong><?= htmlspecialchars((string) ($doc['nom_doc'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong>
-                          <small><?= htmlspecialchars((string) ($doc['type_doc'] ?? ''), ENT_QUOTES, 'UTF-8') ?> • <?= htmlspecialchars((string) ($doc['titre_exp'] ?? ''), ENT_QUOTES, 'UTF-8') ?> • <?= htmlspecialchars($docSize, ENT_QUOTES, 'UTF-8') ?></small>
+                          <small><?= htmlspecialchars((string) ($doc['type_doc'] ?? ''), ENT_QUOTES, 'UTF-8') ?> • <?= htmlspecialchars($docOrigin, ENT_QUOTES, 'UTF-8') ?> • <?= htmlspecialchars($docSize, ENT_QUOTES, 'UTF-8') ?></small>
                         </a>
                         <?php if ($docExists) { ?>
                           <a class="doc-row-dl" href="ECFicheProj.php?id_proj=<?= $idProj ?>&amp;download_doc=<?= (int) $doc['id_doc'] ?>">
@@ -272,10 +276,14 @@ $docDeleteToken    = doc_get_delete_token();
             <?php } else { ?>
               <div class="doc-list">
                 <?php foreach ($docsProj as $doc) {
-                  $docExt  = doc_get_extension($doc);
-                  $docMeta = doc_get_extension_meta($docExt);
-                  $docSize = doc_get_size_label($doc);
-                  $docDesc = trim((string) ($doc['desc_doc'] ?? ''));
+                  $docExt    = doc_get_extension($doc);
+                  $docMeta   = doc_get_extension_meta($docExt);
+                  $docSize   = doc_get_size_label($doc);
+                  $docDesc   = trim((string) ($doc['desc_doc'] ?? ''));
+                  $docOrigin = trim((string) ($doc['titre_exp'] ?? ''));
+                  if ($docOrigin === '') {
+                    $docOrigin = 'Document du projet';
+                  }
                 ?>
                   <a class="doc-list-item" href="#doc-detail-<?= (int) $doc['id_doc'] ?>">
                     <span class="doc-ext-badge" style="background: <?= htmlspecialchars($docMeta['bg'], ENT_QUOTES, 'UTF-8') ?>; color: <?= htmlspecialchars($docMeta['color'], ENT_QUOTES, 'UTF-8') ?>;">
@@ -283,7 +291,7 @@ $docDeleteToken    = doc_get_delete_token();
                     </span>
                     <span class="doc-list-copy">
                       <strong><?= htmlspecialchars((string) ($doc['nom_doc'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong>
-                      <small><?= htmlspecialchars((string) ($doc['type_doc'] ?? ''), ENT_QUOTES, 'UTF-8') ?> • <?= htmlspecialchars((string) ($doc['titre_exp'] ?? ''), ENT_QUOTES, 'UTF-8') ?> • <?= htmlspecialchars($docSize, ENT_QUOTES, 'UTF-8') ?></small>
+                      <small><?= htmlspecialchars((string) ($doc['type_doc'] ?? ''), ENT_QUOTES, 'UTF-8') ?> • <?= htmlspecialchars($docOrigin, ENT_QUOTES, 'UTF-8') ?> • <?= htmlspecialchars($docSize, ENT_QUOTES, 'UTF-8') ?></small>
                       <?php if ($docDesc !== '') { ?>
                         <span class="doc-list-desc"><?= htmlspecialchars($docDesc, ENT_QUOTES, 'UTF-8') ?></span>
                       <?php } ?>
@@ -404,11 +412,15 @@ $docDeleteToken    = doc_get_delete_token();
                 <dd><?= htmlspecialchars($docName, ENT_QUOTES, 'UTF-8') ?></dd>
               </div>
               <div>
-                <dt>Expérimentation</dt>
+                <dt>Origine</dt>
                 <dd>
-                  <a href="ECFicheExp.php?id_exp=<?= $docExpId ?>">
-                    <?= htmlspecialchars((string) ($doc['titre_exp'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
-                  </a>
+                  <?php if ($docExpId > 0) { ?>
+                    <a href="ECFicheExp.php?id_exp=<?= $docExpId ?>">
+                      <?= htmlspecialchars((string) ($doc['titre_exp'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                    </a>
+                  <?php } else { ?>
+                    Document du projet (modèle)
+                  <?php } ?>
                 </dd>
               </div>
               <div>

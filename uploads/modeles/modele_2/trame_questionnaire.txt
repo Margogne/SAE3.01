@@ -1,0 +1,14 @@
+TRAME DE QUESTIONNAIRE — MODÈLE TYPE
+Projet : [Nom du projet]
+
+Section 1 — Profil du répondant (anonymisé)
+- Tranche d'âge : [18-25] [26-35] [36-50] [51+]
+- Niveau d'expérience sur le sujet : [Débutant / Intermédiaire / Expert]
+
+Section 2 — Questions principales (échelle 1 à 5)
+1. [Énoncé de la question 1]
+2. [Énoncé de la question 2]
+3. [Énoncé de la question 3]
+
+Section 3 — Retour libre
+- Avez-vous des remarques ou suggestions complémentaires ?

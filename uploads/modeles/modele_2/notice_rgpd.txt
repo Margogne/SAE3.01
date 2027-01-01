@@ -1,0 +1,14 @@
+NOTICE D'INFORMATION RGPD — MODÈLE TYPE
+Le Mans Université
+
+Projet : [Nom du projet]
+Responsable du traitement : [Nom, Prénom — Laboratoire]
+
+1. Finalité du traitement
+Les réponses collectées servent exclusivement à des analyses scientifiques anonymisées.
+
+2. Base légale et durée de conservation
+[Préciser la durée de conservation et le support de stockage sécurisé.]
+
+3. Droits des participants
+Droit d'accès, de rectification, d'opposition et d'effacement auprès du responsable ou du DPO de l'établissement.

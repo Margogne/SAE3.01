@@ -1,6 +1,7 @@
 <?php
 include("../controller/ECController.php");
 $_POST['trait'] = '1';
+$modelesProjet = doc_get_modeles_projet();
 ?>
 <!doctype html>
 <html lang="fr">
@@ -9,8 +10,9 @@ $_POST['trait'] = '1';
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Proposition d'un Nouveau Projet de Recherche - Le Mans Université</title>
-  <link rel="stylesheet" href="../style/ECCreateExp.css" />
-  <link rel="stylesheet" href="../style/ECheader.css" />
+  <link rel="stylesheet" href="../style/ECCreateExp.css?v=<?= filemtime(__DIR__ . '/../style/ECCreateExp.css') ?>" />
+  <link rel="stylesheet" href="../style/ECheader.css?v=<?= filemtime(__DIR__ . '/../style/ECheader.css') ?>" />
+  <link rel="stylesheet" href="../style/Doc.css?v=<?= filemtime(__DIR__ . '/../style/Doc.css') ?>" />
 </head>
 
 <body>
@@ -113,15 +115,23 @@ $_POST['trait'] = '1';
                   <?php } ?>
                 </select>
               </label>
+            </div>
 
-              <!--<label class="field">
-                  <span>Modèle d’expérimentation associé (Optionnel)</span>
-                  <select name="model">
-                    <option value="" selected>Aucun modèle (Projet vierge)</option>
-                    <option value="usability">Test d’utilisabilité</option>
-                    <option value="observation">Protocole d’observation</option>
-                  </select>
-                </label>-->
+            <div class="modele-field-group">
+              <label class="field">
+                <span>Modèle de documents (optionnel)</span>
+                <select name="id_modele">
+                  <option value="" selected>Aucun modèle (Projet vierge)</option>
+                  <?php foreach ($modelesProjet as $mod) { ?>
+                    <option value="<?= (int) $mod['id_modele'] ?>">
+                      <?= htmlspecialchars((string) $mod['nom_modele'], ENT_QUOTES, 'UTF-8') ?> (<?= count($mod['documents']) ?> doc<?= count($mod['documents']) > 1 ? 's' : '' ?>)
+                    </option>
+                  <?php } ?>
+                </select>
+              </label>
+              <?php if (!empty($modelesProjet)) { ?>
+                <a class="modele-preview-link" href="#modeles-modal">Aperçu des documents inclus dans les modèles →</a>
+              <?php } ?>
             </div>
           </section>
 
@@ -192,6 +202,56 @@ $_POST['trait'] = '1';
       <span>• Création de projet</span>
     </footer>
   </div>
+
+  <?php if (!empty($modelesProjet)) { ?>
+    <section class="doc-modal" id="modeles-modal" role="dialog" aria-modal="true" aria-labelledby="modeles-modal-title">
+      <a class="doc-modal-backdrop" href="#main" aria-label="Fermer"></a>
+      <div class="doc-modal-card">
+        <div class="doc-modal-header">
+          <div>
+            <p class="doc-eyebrow">Bibliothèque de modèles</p>
+            <h2 id="modeles-modal-title">Documents inclus par modèle</h2>
+          </div>
+          <a class="doc-modal-close" href="#main" aria-label="Fermer">×</a>
+        </div>
+        <div class="doc-modal-body">
+          <div class="doc-list">
+            <?php foreach ($modelesProjet as $mod) { ?>
+              <article class="doc-modele-preview-card">
+                <h3><?= htmlspecialchars((string) $mod['nom_modele'], ENT_QUOTES, 'UTF-8') ?></h3>
+                <?php if (!empty($mod['desc_modele'])) { ?>
+                  <p class="doc-modele-preview-desc"><?= htmlspecialchars((string) $mod['desc_modele'], ENT_QUOTES, 'UTF-8') ?></p>
+                <?php } ?>
+                <?php if (empty($mod['documents'])) { ?>
+                  <p class="doc-detail-muted">Aucun document type associé.</p>
+                <?php } else { ?>
+                  <ul class="doc-modele-doc-list">
+                    <?php foreach ($mod['documents'] as $mDoc) {
+                      $mExt = strtolower((string) pathinfo((string) ($mDoc['chemin_mod_doc'] ?? ''), PATHINFO_EXTENSION));
+                      $mMeta = doc_get_extension_meta($mExt);
+                    ?>
+                      <li>
+                        <span class="doc-ext-badge" style="background: <?= htmlspecialchars($mMeta['bg'], ENT_QUOTES, 'UTF-8') ?>; color: <?= htmlspecialchars($mMeta['color'], ENT_QUOTES, 'UTF-8') ?>;">
+                          <?= htmlspecialchars($mMeta['label'], ENT_QUOTES, 'UTF-8') ?>
+                        </span>
+                        <span class="doc-list-copy">
+                          <strong><?= htmlspecialchars((string) ($mDoc['nom_mod_doc'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong>
+                          <small><?= htmlspecialchars((string) ($mDoc['type_doc'] ?? 'Document'), ENT_QUOTES, 'UTF-8') ?><?= !empty($mDoc['desc_mod_doc']) ? ' • ' . htmlspecialchars((string) $mDoc['desc_mod_doc'], ENT_QUOTES, 'UTF-8') : '' ?></small>
+                        </span>
+                      </li>
+                    <?php } ?>
+                  </ul>
+                <?php } ?>
+              </article>
+            <?php } ?>
+          </div>
+          <div class="doc-form-actions">
+            <a class="doc-btn-secondary" href="#main">Fermer</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  <?php } ?>
 </body>
 
 </html>

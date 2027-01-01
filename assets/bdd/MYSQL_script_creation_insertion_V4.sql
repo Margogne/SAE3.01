@@ -32,6 +32,25 @@ CREATE TABLE LABORATOIRE(
    FOREIGN KEY(id_util) REFERENCES UTILISATEUR(id_util)
 );
 
+CREATE TABLE modele_projet(
+   id_modele INT AUTO_INCREMENT,
+   nom_modele VARCHAR(100) NOT NULL,
+   desc_modele VARCHAR(500) NULL,
+   actif_modele TINYINT(1) NOT NULL DEFAULT 1,
+   PRIMARY KEY(id_modele)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE modele_document(
+   id_mod_doc INT AUTO_INCREMENT,
+   nom_mod_doc VARCHAR(150) NOT NULL,
+   type_doc VARCHAR(50) NULL,
+   desc_mod_doc VARCHAR(500) NULL,
+   chemin_mod_doc VARCHAR(255) NOT NULL DEFAULT '',
+   id_modele INT NOT NULL,
+   PRIMARY KEY(id_mod_doc),
+   FOREIGN KEY(id_modele) REFERENCES modele_projet(id_modele) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE PROJET(
    id_proj INT AUTO_INCREMENT,
    nom_proj VARCHAR(50),
@@ -39,8 +58,10 @@ CREATE TABLE PROJET(
    datedeb_proj DATE,
    datefin_proj DATE,
    id_lab INT NOT NULL,
+   id_modele INT NULL,
    PRIMARY KEY(id_proj),
-   FOREIGN KEY(id_lab) REFERENCES LABORATOIRE(id_lab)
+   FOREIGN KEY(id_lab) REFERENCES LABORATOIRE(id_lab),
+   FOREIGN KEY(id_modele) REFERENCES modele_projet(id_modele) ON DELETE SET NULL
 );
 
 CREATE TABLE EXPERIMENTATION(
@@ -81,9 +102,12 @@ CREATE TABLE document(
    type_doc VARCHAR(50),
    desc_doc VARCHAR(500) NULL,
    chemin_doc VARCHAR(255) NOT NULL DEFAULT '',
-   id_exp INT NOT NULL,
+   id_exp INT NULL,
+   id_proj INT NULL,
    PRIMARY KEY(id_doc),
-   FOREIGN KEY(id_exp) REFERENCES experimentation(id_exp)
+   FOREIGN KEY(id_exp) REFERENCES experimentation(id_exp),
+   FOREIGN KEY(id_proj) REFERENCES PROJET(id_proj) ON DELETE CASCADE,
+   CHECK (id_exp IS NOT NULL OR id_proj IS NOT NULL)
 );
 
 CREATE TABLE TRAVAILLER(
@@ -276,6 +300,21 @@ INSERT INTO LABORATOIRE (id_lab, nom_lab, ville_lab, id_util) VALUES
 (8, 'MIP : Motricité, Interactions, Performance', 'Le Mans', 8),
 (9, 'TEMOS : Temps, Mondes, Sociétés', 'Le Mans', 9),
 (10, 'Themis-UM : Droit', 'Le Mans', 10);
+
+INSERT INTO modele_projet (id_modele, nom_modele, desc_modele, actif_modele) VALUES
+(1, 'Test d''utilisabilité', 'Ensemble de documents types pour mener une évaluation ergonomique ou d''utilisabilité avec des participants.', 1),
+(2, 'Enquête & Questionnaire', 'Ensemble de documents types pour une étude par questionnaire en ligne ou présentiel (conformité RGPD incluse).', 1),
+(3, 'Protocole d''expérimentation standard', 'Base documentaire minimale pour cadrer un nouveau projet de recherche.', 1);
+
+INSERT INTO modele_document (id_mod_doc, nom_mod_doc, type_doc, desc_mod_doc, chemin_mod_doc, id_modele) VALUES
+(1, 'Formulaire de consentement type', 'fiches de consentement', 'Modèle de consentement éclairé à adapter et faire signer par chaque participant.', 'uploads/modeles/modele_1/consentement_type.txt', 1),
+(2, 'Grille d''observation utilisateur', 'protocole expérimental', 'Tableau CSV prêt à compléter durant les sessions de test d''utilisabilité.', 'uploads/modeles/modele_1/grille_observation.csv', 1),
+(3, 'Trame de rapport d''analyse', 'rapport technique', 'Structure type pour synthétiser les observations et résultats d''analyse.', 'uploads/modeles/modele_1/trame_rapport_analyse.md', 1),
+(4, 'Notice d''information RGPD', 'fiches de consentement', 'Notice réglementaire sur le traitement et l''anonymisation des données collectées.', 'uploads/modeles/modele_2/notice_rgpd.txt', 2),
+(5, 'Trame de questionnaire', 'questionnaires', 'Squelette de questionnaire structuré (profil, questions principales, retour libre).', 'uploads/modeles/modele_2/trame_questionnaire.txt', 2),
+(6, 'Modèle de synthèse des résultats', 'rapport technique', 'Trame de présentation des résultats quantitatifs et qualitatifs de l''enquête.', 'uploads/modeles/modele_2/synthese_resultats.md', 2),
+(7, 'Protocole expérimental type', 'protocole expérimental', 'Fiche protocole de référence : objectifs, matériel, déroulement et consignes.', 'uploads/modeles/modele_3/protocole_standard.txt', 3),
+(8, 'Checklist administrative projet', 'autres documents administratifs', 'Liste de vérification avant lancement (éthique, salles, matériel, participants).', 'uploads/modeles/modele_3/checklist_administrative.txt', 3);
 
 INSERT INTO PROJET (id_proj, nom_proj, desc_proj, datedeb_proj, datefin_proj, id_lab) VALUES
 (1, 'Reconnaissance Vocale Avancée', 'Développement de modèles de Deep Learning pour le LIUM.', '2024-01-10', '2026-12-31', 5),

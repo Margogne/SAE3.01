@@ -1,0 +1,22 @@
+FORMULAIRE DE CONSENTEMENT ÉCLAIRÉ — MODÈLE TYPE
+Le Mans Université
+
+Projet : [Nom du projet]
+Responsable scientifique : [Nom, Prénom]
+Laboratoire : [Nom du laboratoire]
+
+1. Objectif de l'étude
+[Décrire brièvement l'objectif de l'expérimentation.]
+
+2. Déroulement et durée
+[Préciser les tâches demandées au participant et la durée estimée.]
+
+3. Données collectées et conformité RGPD
+Les données recueillies sont strictement anonymisées et utilisées uniquement à des fins de recherche scientifique.
+Conformément au RGPD, vous disposez d'un droit d'accès, de rectification et de suppression.
+
+4. Engagement
+Je soussigné(e) [Nom, Prénom], accepte librement de participer à cette étude et comprends que je peux me retirer à tout moment sans justification.
+
+Date : ____ / ____ / ______
+Signature du participant :

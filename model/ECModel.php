@@ -902,21 +902,28 @@ function insert_exp(){
 ]);
 }
 
-function insert_proj()
+function insert_proj(): int
 {
     $bdd = get_bdd();
+    require_once __DIR__ . '/DocModel.php';
+
+    $idModeleRaw = isset($_POST['id_modele']) ? (int) $_POST['id_modele'] : 0;
+    $idModele = ($idModeleRaw > 0 && doc_check_modele_exists($idModeleRaw)) ? $idModeleRaw : null;
+
     $sql = "INSERT INTO projet (
             nom_proj,
             desc_proj,
             datedeb_proj,
             datefin_proj,
-            id_lab
+            id_lab,
+            id_modele
         ) VALUES (
             :nom_proj,
             :desc_proj,
             :datedeb_proj,
             :datefin_proj,
-            :id_lab
+            :id_lab,
+            :id_modele
         )";
     $stmt = $bdd->prepare($sql);
     $stmt->execute([
@@ -925,7 +932,32 @@ function insert_proj()
         ':datedeb_proj' => (new DateTimeImmutable())->format('Y-m-d'),
         ':datefin_proj' => !empty($_POST['datefin_proj']) ? $_POST['datefin_proj'] : null,
         ':id_lab'       => (int) ($_POST['id_lab'] ?? 0),
+        ':id_modele'    => $idModele,
     ]);
+
+    $idProj = (int) $bdd->lastInsertId();
+
+    $idUtil = (int) ($_SESSION['user_id'] ?? 0);
+    if ($idProj > 0 && $idUtil > 0) {
+        try {
+            $stmtRef = $bdd->prepare(
+                "INSERT IGNORE INTO referencer (id_proj, id_util, nom_role)
+                 VALUES (:id_proj, :id_util, 'responsable')"
+            );
+            $stmtRef->execute([
+                ':id_proj' => $idProj,
+                ':id_util' => $idUtil,
+            ]);
+        } catch (Throwable $e) {
+            // Ne bloque pas la création du projet si le rattachement échoue
+        }
+    }
+
+    if ($idProj > 0 && $idModele !== null) {
+        doc_copy_modele_to_proj($idModele, $idProj);
+    }
+
+    return $idProj;
 }
 
 function insert_incident()
