@@ -1,0 +1,17 @@
+PROTOCOLE EXPÉRIMENTAL TYPE
+Projet : [Nom du projet]
+
+1. Objectif scientifique
+[Présenter l'hypothèse ou la question de recherche.]
+
+2. Matériel et environnement
+- Salle : [Nom de la salle]
+- Équipements : [Liste du matériel]
+
+3. Déroulement étape par étape
+- Accueil et consentement : [Durée]
+- Consignes et tâche principale : [Durée]
+- Débriefing : [Durée]
+
+4. Gestion des incidents
+Consigner tout incident technique ou organisationnel dans la fiche expérimentation.

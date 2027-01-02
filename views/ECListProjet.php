@@ -9,8 +9,8 @@ require("../controller/ECController.php");
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Page participant - Le Mans Université</title>
-  <link rel="stylesheet" href="../Style/ECListProjet.css" />
-  <link rel="stylesheet" href="../style/ECheader.css" />
+  <link rel="stylesheet" href="../style/ECListProjet.css?v=<?= filemtime(__DIR__ . '/../style/ECListProjet.css') ?>" />
+  <link rel="stylesheet" href="../style/ECheader.css?v=<?= filemtime(__DIR__ . '/../style/ECheader.css') ?>" />
 
 </head>
 
@@ -27,6 +27,10 @@ require("../controller/ECController.php");
         <img src="../assets/img/SymbolFichier.png" alt="" />
         Projet
       </h1>
+      <a href="ECCreateProject.php" class="btn-propose-project">
+        <img src="../assets/img/Plus.svg" alt="" />
+        Proposer un projet
+      </a>
     </section>
 
     <main>

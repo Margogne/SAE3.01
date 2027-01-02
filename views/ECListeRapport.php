@@ -10,8 +10,8 @@ include("../controller/ECController.php");
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Gestion des rapports d’activités de l’expérimentation" />
   <title>EC — Rapports d’activités</title>
-  <link rel="stylesheet" href="../style/ECListeExp.css" />
-  <link rel="stylesheet" href="../style/ECheader.css" />
+  <link rel="stylesheet" href="../style/ECListeExp.css?v=<?= filemtime(__DIR__ . '/../style/ECListeExp.css') ?>" />
+  <link rel="stylesheet" href="../style/ECheader.css?v=<?= filemtime(__DIR__ . '/../style/ECheader.css') ?>" />
 
 </head>
 

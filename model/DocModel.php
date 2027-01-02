@@ -791,8 +791,247 @@ function doc_check_exp_in_proj(int $idExp, int $idProj): bool
 }
 
 /**
- * Récupère tous les documents liés aux expérimentations d'un projet (les plus récents en premier),
- * en incluant titre_exp pour identifier l'expérimentation d'origine.
+ * Retourne le chemin absolu du répertoire racine des modèles de documents.
+ */
+function doc_get_modeles_root(): string
+{
+    return dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'modeles';
+}
+
+/**
+ * Crée automatiquement uploads/documents/proj_<id>/ (+ protection .htaccess & index.html)
+ * et vérifie que le dossier est accessible en écriture.
+ */
+function doc_ensure_proj_storage_dir(int $idProj): ?string
+{
+    if ($idProj <= 0) {
+        return null;
+    }
+
+    $baseDir = doc_get_storage_root();
+    $projDir = $baseDir . DIRECTORY_SEPARATOR . 'proj_' . $idProj;
+
+    if (!is_dir($projDir) && !@mkdir($projDir, 0755, true) && !is_dir($projDir)) {
+        return null;
+    }
+
+    $htaccessPath = $baseDir . DIRECTORY_SEPARATOR . '.htaccess';
+    if (!file_exists($htaccessPath)) {
+        $htaccess = "<IfModule mod_authz_core.c>\n"
+            . "    <FilesMatch \"\\.(php|phtml|php[0-9]|phar|cgi|pl|py|sh)$\">\n"
+            . "        Require all denied\n"
+            . "    </FilesMatch>\n"
+            . "</IfModule>\n";
+        @file_put_contents($htaccessPath, $htaccess);
+    }
+
+    $indexPath = $baseDir . DIRECTORY_SEPARATOR . 'index.html';
+    if (!file_exists($indexPath)) {
+        @file_put_contents($indexPath, '');
+    }
+
+    $projIndexPath = $projDir . DIRECTORY_SEPARATOR . 'index.html';
+    if (!file_exists($projIndexPath)) {
+        @file_put_contents($projIndexPath, '');
+    }
+
+    if (!is_dir($projDir) || !is_writable($projDir)) {
+        return null;
+    }
+
+    return $projDir;
+}
+
+/**
+ * Résout de manière sécurisée un chemin relatif (uploads/modeles/...) vers un fichier réel sur le disque.
+ */
+function doc_resolve_modele_file_path(string $relativePath): ?string
+{
+    $relativePath = trim($relativePath);
+    if ($relativePath === '' || strpos($relativePath, "\0") !== false) {
+        return null;
+    }
+
+    $normalized = str_replace('\\', '/', $relativePath);
+    $normalized = ltrim($normalized, '/');
+
+    if (strpos($normalized, 'uploads/modeles/') !== 0 || strpos($normalized, '..') !== false) {
+        return null;
+    }
+
+    $baseReal = realpath(doc_get_modeles_root());
+    if ($baseReal === false) {
+        return null;
+    }
+
+    $candidate = dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $normalized);
+    $realFile = realpath($candidate);
+    if ($realFile === false) {
+        return null;
+    }
+
+    $prefix = rtrim($baseReal, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+    if (strpos($realFile, $prefix) !== 0) {
+        return null;
+    }
+
+    if (!is_file($realFile) || !is_readable($realFile)) {
+        return null;
+    }
+
+    return $realFile;
+}
+
+/**
+ * Retourne les modèles de projet actifs avec la liste de leurs documents types.
+ */
+function doc_get_modeles_projet(): array
+{
+    try {
+        $bdd = doc_get_pdo();
+        $stmtMod = $bdd->query(
+            'SELECT id_modele, nom_modele, desc_modele
+             FROM modele_projet
+             WHERE actif_modele = 1
+             ORDER BY nom_modele ASC'
+        );
+        $modeles = $stmtMod->fetchAll(PDO::FETCH_ASSOC);
+        if (!is_array($modeles) || empty($modeles)) {
+            return [];
+        }
+
+        $stmtDocs = $bdd->query(
+            'SELECT id_mod_doc, nom_mod_doc, type_doc, desc_mod_doc, chemin_mod_doc, id_modele
+             FROM modele_document
+             ORDER BY id_mod_doc ASC'
+        );
+        $docsRows = $stmtDocs->fetchAll(PDO::FETCH_ASSOC);
+        $docsByModele = [];
+        if (is_array($docsRows)) {
+            foreach ($docsRows as $docRow) {
+                $mId = (int) ($docRow['id_modele'] ?? 0);
+                $docsByModele[$mId][] = $docRow;
+            }
+        }
+
+        foreach ($modeles as &$mod) {
+            $mId = (int) $mod['id_modele'];
+            $mod['documents'] = $docsByModele[$mId] ?? [];
+        }
+        unset($mod);
+
+        return $modeles;
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * Vérifie qu'un modèle de projet actif existe en base.
+ */
+function doc_check_modele_exists(int $idModele): bool
+{
+    if ($idModele <= 0) {
+        return false;
+    }
+    try {
+        $bdd = doc_get_pdo();
+        $stmt = $bdd->prepare(
+            'SELECT id_modele FROM modele_projet WHERE id_modele = :id_modele AND actif_modele = 1 LIMIT 1'
+        );
+        $stmt->execute([':id_modele' => $idModele]);
+        return (bool) $stmt->fetchColumn();
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * Copie physiquement les documents d'un modèle dans uploads/documents/proj_<idProj>/
+ * et les insère dans la table document (rattachés directement au projet).
+ */
+function doc_copy_modele_to_proj(int $idModele, int $idProj): int
+{
+    if ($idModele <= 0 || $idProj <= 0) {
+        return 0;
+    }
+
+    try {
+        $bdd = doc_get_pdo();
+        $stmt = $bdd->prepare(
+            'SELECT nom_mod_doc, type_doc, desc_mod_doc, chemin_mod_doc
+             FROM modele_document
+             WHERE id_modele = :id_modele
+             ORDER BY id_mod_doc ASC'
+        );
+        $stmt->execute([':id_modele' => $idModele]);
+        $modDocs = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        return 0;
+    }
+
+    if (!is_array($modDocs) || empty($modDocs)) {
+        return 0;
+    }
+
+    $projDir = doc_ensure_proj_storage_dir($idProj);
+    $copiedCount = 0;
+
+    try {
+        $bdd = doc_get_pdo();
+        $stmtInsert = $bdd->prepare(
+            'INSERT INTO document (nom_doc, type_doc, desc_doc, chemin_doc, id_exp, id_proj)
+             VALUES (:nom_doc, :type_doc, :desc_doc, :chemin_doc, NULL, :id_proj)'
+        );
+    } catch (Throwable $e) {
+        return 0;
+    }
+
+    foreach ($modDocs as $modDoc) {
+        $srcRel = (string) ($modDoc['chemin_mod_doc'] ?? '');
+        $srcAbs = doc_resolve_modele_file_path($srcRel);
+        $cheminRel = '';
+        $destAbs = null;
+
+        if ($srcAbs !== null && $projDir !== null) {
+            $ext = strtolower((string) pathinfo($srcAbs, PATHINFO_EXTENSION));
+            $ext = preg_replace('/[^a-z0-9]/', '', $ext) ?? '';
+            try {
+                $rand = bin2hex(random_bytes(6));
+            } catch (Throwable $e) {
+                $rand = substr(md5(uniqid((string) mt_rand(), true)), 0, 12);
+            }
+            $storedName = 'proj_' . $idProj . '_' . date('Ymd_His') . '_' . $rand . ($ext !== '' ? '.' . $ext : '');
+            $candidateDest = $projDir . DIRECTORY_SEPARATOR . $storedName;
+            if (@copy($srcAbs, $candidateDest)) {
+                @chmod($candidateDest, 0644);
+                $destAbs = $candidateDest;
+                $cheminRel = 'uploads/documents/proj_' . $idProj . '/' . $storedName;
+            }
+        }
+
+        try {
+            $stmtInsert->execute([
+                ':nom_doc'    => mb_substr((string) ($modDoc['nom_mod_doc'] ?? 'Document'), 0, 150),
+                ':type_doc'   => $modDoc['type_doc'] !== null && $modDoc['type_doc'] !== '' ? (string) $modDoc['type_doc'] : null,
+                ':desc_doc'   => $modDoc['desc_mod_doc'] !== null && $modDoc['desc_mod_doc'] !== '' ? mb_substr((string) $modDoc['desc_mod_doc'], 0, 500) : null,
+                ':chemin_doc' => $cheminRel,
+                ':id_proj'    => $idProj
+            ]);
+            $copiedCount++;
+        } catch (Throwable $e) {
+            if ($destAbs !== null && is_file($destAbs)) {
+                @unlink($destAbs);
+            }
+        }
+    }
+
+    return $copiedCount;
+}
+
+/**
+ * Récupère tous les documents rattachés directement au projet (issus d'un modèle)
+ * ainsi que ceux liés à ses expérimentations (les plus récents en premier).
  */
 function doc_get_documents_from_proj(int $idProj): array
 {
@@ -804,11 +1043,14 @@ function doc_get_documents_from_proj(int $idProj): array
         $stmt = $bdd->prepare(
             'SELECT d.*, e.titre_exp
              FROM document AS d
-             INNER JOIN experimentation AS e ON e.id_exp = d.id_exp
-             WHERE e.id_proj = :id_proj
+             LEFT JOIN experimentation AS e ON e.id_exp = d.id_exp
+             WHERE d.id_proj = :id_proj_direct OR e.id_proj = :id_proj_exp
              ORDER BY d.id_doc DESC'
         );
-        $stmt->execute([':id_proj' => $idProj]);
+        $stmt->execute([
+            ':id_proj_direct' => $idProj,
+            ':id_proj_exp'    => $idProj
+        ]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         return is_array($rows) ? $rows : [];
     } catch (Throwable $e) {
@@ -845,13 +1087,14 @@ function doc_proj_handle_download(int $idProj): void
         $stmt = $bdd->prepare(
             'SELECT d.*
              FROM document AS d
-             INNER JOIN experimentation AS e ON e.id_exp = d.id_exp
-             WHERE d.id_doc = :id_doc AND e.id_proj = :id_proj
+             LEFT JOIN experimentation AS e ON e.id_exp = d.id_exp
+             WHERE d.id_doc = :id_doc AND (d.id_proj = :id_proj_direct OR e.id_proj = :id_proj_exp)
              LIMIT 1'
         );
         $stmt->execute([
-            ':id_doc'  => $idDoc,
-            ':id_proj' => $idProj
+            ':id_doc'         => $idDoc,
+            ':id_proj_direct' => $idProj,
+            ':id_proj_exp'    => $idProj
         ]);
         $doc = $stmt->fetch(PDO::FETCH_ASSOC);
     } catch (Throwable $e) {
@@ -1077,15 +1320,16 @@ function doc_proj_handle_delete(int $idProj): void
     try {
         $bdd = doc_get_pdo();
         $stmtSelect = $bdd->prepare(
-            'SELECT d.id_doc, d.id_exp, d.chemin_doc
+            'SELECT d.id_doc, d.chemin_doc
              FROM document AS d
-             INNER JOIN experimentation AS e ON e.id_exp = d.id_exp
-             WHERE d.id_doc = :id_doc AND e.id_proj = :id_proj
+             LEFT JOIN experimentation AS e ON e.id_exp = d.id_exp
+             WHERE d.id_doc = :id_doc AND (d.id_proj = :id_proj_direct OR e.id_proj = :id_proj_exp)
              LIMIT 1'
         );
         $stmtSelect->execute([
-            ':id_doc'  => $idDoc,
-            ':id_proj' => $idProj
+            ':id_doc'         => $idDoc,
+            ':id_proj_direct' => $idProj,
+            ':id_proj_exp'    => $idProj
         ]);
         $doc = $stmtSelect->fetch(PDO::FETCH_ASSOC);
 
@@ -1096,11 +1340,10 @@ function doc_proj_handle_delete(int $idProj): void
         $absPath = doc_resolve_file_path((string) ($doc['chemin_doc'] ?? ''));
 
         $stmtDelete = $bdd->prepare(
-            'DELETE FROM document WHERE id_doc = :id_doc AND id_exp = :id_exp'
+            'DELETE FROM document WHERE id_doc = :id_doc'
         );
         $stmtDelete->execute([
-            ':id_doc' => $idDoc,
-            ':id_exp' => (int) $doc['id_exp']
+            ':id_doc' => $idDoc
         ]);
 
         if ($stmtDelete->rowCount() <= 0) {
